@@ -1,4 +1,10 @@
 import type {
+  AlertCondition,
+  AlertEventsResponse,
+  AlertPreview,
+  AlertRule,
+  AlertRuleInput,
+  AlertSummary,
   BarsResponse,
   CompareRequest,
   CompareResponse,
@@ -83,6 +89,18 @@ export const api = {
   removeItem: (id: number, investmentId: string) => request<void>("DELETE", `/watchlists/${id}/items/${investmentId}`),
   compare: (body: CompareRequest, signal?: AbortSignal) =>
     request<CompareResponse>("POST", "/compare", undefined, body, signal),
+  alerts: () => request<AlertRule[]>("GET", "/alerts"),
+  createAlert: (r: AlertRuleInput) => request<{ id: number }>("POST", "/alerts", undefined, r),
+  updateAlert: (id: number, patch: { enabled?: boolean; allow_stale?: boolean; name?: string; condition?: AlertCondition }) =>
+    request<{ id: number }>("PUT", `/alerts/${id}`, undefined, patch),
+  deleteAlert: (id: number) => request<void>("DELETE", `/alerts/${id}`),
+  alertEvents: (unacknowledged: boolean, signal?: AbortSignal) =>
+    request<AlertEventsResponse>("GET", "/alerts/events", { unacknowledged, limit: 100 }, undefined, signal),
+  ackAlertEvent: (id: number) => request<{ id: number }>("POST", `/alerts/events/${id}/ack`),
+  ackAllAlertEvents: () => request<{ acknowledged: number }>("POST", "/alerts/events/ack-all"),
+  evaluateAlerts: () => request<AlertSummary>("POST", "/alerts/evaluate"),
+  previewAlert: (investmentId: string, condition: AlertCondition, signal?: AbortSignal) =>
+    request<AlertPreview>("POST", "/alerts/preview", undefined, { investment_id: investmentId, condition, bars: 60 }, signal),
   layouts: () => request<LayoutMeta[]>("GET", "/layouts"),
   layout: (id: number) => request<SavedLayout>("GET", `/layouts/${id}`),
   createLayout: (l: LayoutInput) => request<{ id: number }>("POST", "/layouts", undefined, l),

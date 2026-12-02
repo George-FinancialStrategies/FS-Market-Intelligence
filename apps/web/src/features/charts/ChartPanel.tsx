@@ -110,6 +110,7 @@ export function ChartPanel({ index }: { index: number }) {
         {id && (
           <div className="btns">
             <TradingViewLink url={info?.tradingview_url} ticker={ticker} className="tvlink btnlike" />
+            <button onClick={() => ui.openAlertDialog(id)} title="Create an alert for this instrument (A)" aria-label="Create alert">🔔 Alert</button>
             <button onClick={addToList} title="Add to the selected watchlist">＋ Watchlist</button>
           </div>
         )}

@@ -230,3 +230,75 @@ export interface CompareRequest {
   basis: Basis;
   currency: CurrencyView;
 }
+
+export type AlertOp = "is_above" | "is_below" | "crosses_above" | "crosses_below";
+export interface AlertSeriesRef { series: string; params?: number[] }
+export interface AlertCondition {
+  left: AlertSeriesRef;
+  op: AlertOp;
+  right: { value: number } | AlertSeriesRef;
+}
+
+export type AlertStatus = "waiting" | "ok" | "skipped_stale" | "skipped_no_data" | "disabled" | "error";
+
+export interface AlertRule {
+  id: number;
+  investment_id: string;
+  ticker: string;
+  investment_name: string;
+  name: string;
+  description: string;
+  kind: "price" | "indicator";
+  condition: AlertCondition | null;
+  enabled: boolean;
+  allow_stale: boolean;
+  status: AlertStatus;
+  status_label: string;
+  status_detail: string | null;
+  armed_from: string | null;
+  last_evaluated_bar: string | null;
+  last_checked_at: string | null;
+  last_event: { bar_timestamp: string; fired_at: string; message: string } | null;
+}
+
+export interface AlertEvent {
+  id: number;
+  rule_id: number;
+  rule_name: string;
+  investment_id: string;
+  ticker: string;
+  bar_timestamp: string;
+  source_timestamp: string | null;
+  value: number | null;
+  message: string;
+  fired_at: string;
+  acknowledged_at: string | null;
+}
+
+export interface AlertEventsResponse { unacknowledged: number; events: AlertEvent[] }
+
+export interface AlertPreview {
+  description: string;
+  bars_considered: number;
+  bars_evaluated: number;
+  fires: { bar: string; value: number; right: number; message: string }[];
+  skipped: Record<string, number>;
+  last_bar: string | null;
+  stale: boolean;
+  stale_reason: string | null;
+}
+
+export interface AlertSummary {
+  rules_checked: number;
+  events_fired: number;
+  statuses: Record<string, number>;
+  skipped_bars: Record<string, number>;
+}
+
+export interface AlertRuleInput {
+  investment_id: string;
+  condition: AlertCondition;
+  name?: string;
+  allow_stale?: boolean;
+  enabled?: boolean;
+}

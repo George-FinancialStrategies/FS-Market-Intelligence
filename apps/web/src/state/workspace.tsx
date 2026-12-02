@@ -36,6 +36,15 @@ interface UiValue {
   /** Bumped whenever saved layouts change. */
   layoutVersion: number;
   bumpLayouts: () => void;
+  /** Alerts drawer, and the investment a new-alert dialog is open for (null = closed). */
+  alertsOpen: boolean;
+  setAlertsOpen: (v: boolean) => void;
+  alertTarget: string | null;
+  openAlertDialog: (investmentId: string) => void;
+  closeAlertDialog: () => void;
+  /** Bumped whenever alert rules or events change so the bell and drawer reload. */
+  alertVersion: number;
+  bumpAlerts: () => void;
   /** Ids of the visible watchlist rows, in order (for ArrowUp/ArrowDown stepping). */
   listIds: React.MutableRefObject<string[]>;
   /** Shares the crosshair time between chart panels. */
@@ -52,11 +61,18 @@ export function WorkspaceProvider({ children, initial }: { children: ReactNode; 
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [watchlistVersion, setWatchlistVersion] = useState(0);
   const [layoutVersion, setLayoutVersion] = useState(0);
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const [alertTarget, setAlertTarget] = useState<string | null>(null);
+  const [alertVersion, setAlertVersion] = useState(0);
   const listIds = useRef<string[]>([]);
   const crosshair = useRef(new CrosshairBus());
   const seq = useRef(0);
   const ui = useMemo<UiValue>(() => ({
     paletteOpen, setPaletteOpen, toasts, watchlistVersion, layoutVersion, listIds, crosshair: crosshair.current,
+    alertsOpen, setAlertsOpen, alertTarget, alertVersion,
+    openAlertDialog: (id) => setAlertTarget(id),
+    closeAlertDialog: () => setAlertTarget(null),
+    bumpAlerts: () => setAlertVersion((v) => v + 1),
     bumpWatchlists: () => setWatchlistVersion((v) => v + 1),
     bumpLayouts: () => setLayoutVersion((v) => v + 1),
     toast: (message, tone = "info") => {
@@ -64,7 +80,7 @@ export function WorkspaceProvider({ children, initial }: { children: ReactNode; 
       setToasts((t) => [...t, { id, message, tone }]);
       setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 5000);
     },
-  }), [paletteOpen, toasts, watchlistVersion, layoutVersion]);
+  }), [paletteOpen, toasts, watchlistVersion, layoutVersion, alertsOpen, alertTarget, alertVersion]);
   const value = useMemo(() => ({ state, dispatch }), [state]);
   return (
     <WorkspaceCtx.Provider value={value}>

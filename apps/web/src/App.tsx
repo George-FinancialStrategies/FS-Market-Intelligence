@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect } from "react";
 import type { SearchHit } from "./api/types";
 import { CommandPalette } from "./components/CommandPalette";
+import { AlertDialog } from "./features/alerts/AlertDialog";
+import { AlertsPanel } from "./features/alerts/AlertsPanel";
 import { Header } from "./components/Header";
 import { ChartGrid } from "./features/charts/ChartGrid";
 import { WorkspaceToolbar } from "./features/layouts/WorkspaceToolbar";
@@ -29,10 +31,15 @@ export function App() {
       if (!a) return;
       if (a.type === "palette") { e.preventDefault(); ui.setPaletteOpen(!ui.paletteOpen); return; }
       if (a.type === "escape") { if (ui.paletteOpen) ui.setPaletteOpen(false); return; }
+      if (ui.alertTarget || ui.alertsOpen) return;           // dialogs own their keys (Escape closes them)
       if (ui.paletteOpen) return;
       if (a.type === "timeframe") dispatch({ type: "timeframe", value: a.value });
       if (a.type === "layout" && state.view === "charts") dispatch({ type: "layout", count: a.count });
       if (a.type === "view") dispatch({ type: "view", value: "toggle" });
+      if (a.type === "alert") {
+        const id = selectedId(state);
+        if (state.view === "charts" && id) { e.preventDefault(); ui.openAlertDialog(id); }
+      }
       if (a.type === "step" && state.view === "charts") {
         const ids = ui.listIds.current;
         const current = selectedId(state);
@@ -62,6 +69,8 @@ export function App() {
         </main>
       </div>
       <CommandPalette onSelect={onPick} />
+      <AlertsPanel />
+      {ui.alertTarget && <AlertDialog key={ui.alertTarget} investmentId={ui.alertTarget} />}
       <Toasts />
     </div>
   );

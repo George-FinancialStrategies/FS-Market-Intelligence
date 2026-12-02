@@ -6,6 +6,7 @@ export type ShortcutAction =
   | { type: "step"; delta: 1 | -1 }
   | { type: "layout"; count: LayoutCount }
   | { type: "view" }
+  | { type: "alert" }
   | { type: "escape" };
 
 export interface KeyLike {
@@ -33,6 +34,7 @@ export function matchShortcut(e: KeyLike): ShortcutAction | null {
     case "w": case "W": return { type: "timeframe", value: "1w" };
     case "m": case "M": return { type: "timeframe", value: "1mo" };
     case "c": case "C": return { type: "view" };
+    case "a": case "A": return { type: "alert" };
     case "1": return { type: "layout", count: 1 };
     case "2": return { type: "layout", count: 2 };
     case "4": return { type: "layout", count: 4 };

@@ -14,7 +14,7 @@ export default defineConfig({
   webServer: {
     command: `..\\..\\.venv\\Scripts\\python.exe ..\\..\\scripts\\e2e_server.py --port ${PORT}`,
     url: `http://127.0.0.1:${PORT}/api/health`,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: false,   // always a fresh seeded server: the alert tests change alert state
     timeout: 60_000,
   },
 });

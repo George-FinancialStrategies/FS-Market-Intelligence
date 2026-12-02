@@ -1,10 +1,10 @@
 # Project status and handover
 
-Last updated: 2 December 2026. Spec: [research.md](research.md). UI reference: `reference/prototype.html`.
+Last updated: 3 December 2026. Spec: [research.md](research.md). UI reference: `reference/prototype.html`.
 
 ## Where we are
 
-Items 1 to 5 of the MVP brief are built, tested and pushed. Branches are stacked in this order, so the tip contains everything:
+Items 1 to 6 of the MVP brief are built, tested and pushed. Branches are stacked in this order, so the tip contains everything:
 
 | Branch | Content |
 |---|---|
@@ -17,15 +17,19 @@ Items 1 to 5 of the MVP brief are built, tested and pushed. Branches are stacked
 | `feat/indicators` | SMA/EMA/RSI/MACD/Bollinger/ATR/volume, cached |
 | `feat/workspace-ui` | shell, Ctrl+K, watchlists, single chart |
 | `feat/linked-layouts` | 1/2/4 linked charts, saved layouts |
-| `feat/comparison-view` | comparison view, quality badges, TradingView links (tip) |
+| `feat/comparison-view` | comparison view, quality badges, TradingView links |
+| `docs/project-status`, `docs/add-financialdata-net-vendor` | this file; FinancialData.Net added to the vendor shortlist |
+| `feat/alerts` | alert rules, evaluation engine, bell/drawer/dialog UI (tip) |
 
-Tests at last run: 222 pytest, 110 Vitest, 22 Playwright. `main` is untouched: merge branches only after review.
+Tests at last run: 294 pytest, 145 Vitest, 30 Playwright. `main` is untouched: merge branches only after review.
 
 ## Still to do (in order)
 
-1. **Item 6, alerts.** Price and simple indicator rules evaluated by the scheduler. A rule never fires on stale or missing data. Dedupe by rule + bar (the `alert_event` unique key already exists). In-app events first; Windows toast and email later and optional. Store both the input bar timestamp and the source timestamp on each event.
-2. **Item 7, CSV import/export.** Watchlists, TradingView TXT watchlist import (symbols only), and the investment master. Fuzzy name matches go to the review queue and are never auto-merged (the queue and `resolve_review` already exist).
-3. **README, Dockerfile, docker-compose.** Windows and Docker setup, env vars, running `check_coverage` and `reconcile`, adding a provider, running tests. Docker is not installed on the dev machine, so the Dockerfile is untested.
+1. **Item 7, CSV import/export.** Watchlists, TradingView TXT watchlist import (symbols only), and the investment master. Fuzzy name matches go to the review queue and are never auto-merged (the queue and `resolve_review` already exist).
+2. **README, Dockerfile, docker-compose.** Windows and Docker setup, env vars, running `check_coverage` and `reconcile`, adding a provider, running tests. Docker is not installed on the dev machine, so the Dockerfile is untested.
+
+Later and optional: Windows toast and email alert channels (events are in-app only today); alerts on weekly bars;
+alerts on managed funds and FX pairs (rejected with a clear message for now).
 
 ## Out of scope (per the brief)
 
@@ -53,6 +57,11 @@ Open http://127.0.0.1:8000. Tests: `.\.venv\Scripts\python -m pytest -q`, then i
 
 ## Rules the code relies on (do not break)
 
+- **Alerts never fire from stale, missing, invalid or gap-spanning data** (unless that rule has `allow_stale`), dedupe by
+  rule + bar (`alert_event` unique key), only evaluate bars after the rule was armed, and cap catch-up after downtime.
+  A paused rule shows why (`Paused: data is stale`) instead of staying silently quiet. Guarded by `tests/integration/test_alerts.py`.
+- `alert_event.source_timestamp` is the provider's "as of" time for the response that supplied the bar, not a per-bar time.
+
 - **Missing data is marked, never filled.** No forward-fill into returns; stale series shorten the comparison window and are named in warnings.
 - **All database access runs on the event-loop thread.** Every route and dependency is `async def` because the app shares one SQLite connection. A plain `def` dependency caused `InterfaceError` under load. `tests/integration/test_concurrency.py` guards this.
 - **Real providers are off by default** (`FS_EODHD_ENABLED`), and every price response carries source, retrieved_at, source_timestamp, licence_class, is_adjusted, is_delayed and quality_flags.
@@ -63,6 +72,9 @@ Open http://127.0.0.1:8000. Tests: `.\.venv\Scripts\python -m pytest -q`, then i
 - Parquet and DuckDB are not used; SQLite only, as the MVP needs nothing more.
 
 ## Open items and caveats
+
+- `check_coverage` now checks each venue against its own last completed session. It previously assumed "yesterday" on the
+  local clock, which falsely failed US instruments in a New Zealand morning.
 
 - **EODHD is unverified live.** No API key was available. The adapter follows the official docs and is tested against a hand-built, labelled docs-derived fixture. The exchange codes for NZX (`NZ`), ASX (`AU`) and Amsterdam (`AS`) and the `NZDUSD.FOREX` form were not confirmed in the docs. Run `check_coverage.py` with a key to confirm. The commercial licence page was not read.
 - **FinancialData.Net** (found 3 Dec 2026 via its MIT-licensed SDK) is on the vendor shortlist. Its SDK lists

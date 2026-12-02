@@ -2,6 +2,7 @@ import { api } from "../api/client";
 import { licenceBadge } from "../lib/badges";
 import { useAsync } from "../lib/useAsync";
 import { useUi } from "../state/workspace";
+import { AlertsBell } from "../features/alerts/AlertsBell";
 import { BadgeChip } from "./QualityBadges";
 
 export function Header() {
@@ -22,6 +23,7 @@ export function Header() {
           <kbd>K</kbd>
         </button>
         <div className="topbar-right">
+          <AlertsBell />
           {health.error && <span className="badge bad">API unreachable</span>}
           {h && <span className="badge neutral" title="Active market-data provider">Provider: {h.provider}</span>}
           {lic && <BadgeChip badge={lic} />}
