@@ -1,0 +1,155 @@
+export type Timeframe = "1d" | "1w" | "1mo";
+export type RangeKey = "1M" | "3M" | "6M" | "1Y" | "5Y" | "MAX";
+
+export interface Health {
+  status: string;
+  provider: string;
+  licence_class: string;
+  is_fixture: boolean;
+}
+
+export interface SearchHit {
+  id: string;
+  name: string;
+  ticker: string | null;
+  type: "SHARE" | "ETF" | "FUND" | "INDEX" | "FX";
+  venue_mic: string | null;
+  currency: string;
+  approved_status: "approved" | "pending" | "rejected";
+}
+
+export interface WatchlistMeta {
+  id: number;
+  name: string;
+  kind: "personal" | "approved_group";
+  item_count: number;
+}
+
+export interface FreshnessLite {
+  status: "fresh" | "stale" | "no_data";
+  is_stale: boolean;
+  lag_sessions: number;
+  reason: string | null;
+}
+
+export interface WatchlistItem {
+  investment_id: string;
+  ticker: string | null;
+  name: string;
+  type: SearchHit["type"];
+  currency: string;
+  venue_mic: string | null;
+  approved_status: SearchHit["approved_status"];
+  last_close: number | null;
+  change_pct: number | null;
+  last_date: string | null;
+  licence_class: string | null;
+  freshness: FreshnessLite | null;
+}
+
+export interface Watchlist {
+  id: number;
+  name: string;
+  kind: WatchlistMeta["kind"];
+  items: WatchlistItem[];
+}
+
+export interface Provenance {
+  source: string;
+  retrieved_at: string;
+  source_timestamp: string | null;
+  licence_class: string;
+  is_adjusted: boolean;
+  is_delayed: boolean;
+  quality_flags: string[];
+}
+
+export interface Freshness {
+  status: "fresh" | "stale" | "no_data";
+  is_stale: boolean;
+  last_bar_date: string | null;
+  expected_last_session: string | null;
+  lag_sessions: number;
+  last_success_at: string | null;
+  fetch_failing: boolean;
+  backoff_until: string | null;
+  reason: string | null;
+}
+
+export interface Bar {
+  time: string;
+  open: number | null;
+  high: number | null;
+  low: number | null;
+  close: number;
+  adjusted_close: number | null;
+  volume: number | null;
+  quality_flags: string[];
+}
+
+export interface FetchInfo {
+  status: string;
+  error: string | null;
+  backoff_until: string | null;
+}
+
+export interface BarsResponse {
+  investment_id: string;
+  interval: Timeframe;
+  currency: string | null;
+  bars: Bar[];
+  provenance: Provenance | null;
+  freshness: Freshness;
+  gaps: string[];
+  fetch: FetchInfo | null;
+}
+
+export interface IndicatorPoint {
+  time: string;
+  value: number;
+  up?: boolean;
+}
+
+export interface IndicatorLine {
+  name: string;
+  kind: "line" | "histogram";
+  points: IndicatorPoint[];
+}
+
+export interface IndicatorSeries {
+  key: string;
+  name: string;
+  label: string;
+  params: number[];
+  pane: "price" | "separate";
+  levels: number[] | null;
+  warmup_bars: number;
+  status: "ok" | "unavailable";
+  note: string | null;
+  cached: boolean;
+  lines: IndicatorLine[];
+}
+
+export interface IndicatorsResponse {
+  investment_id: string;
+  interval: Timeframe;
+  engine: string;
+  bars: number;
+  last_bar: string | null;
+  gaps: number;
+  partial_last_bar: boolean;
+  warnings: string[];
+  indicators: IndicatorSeries[];
+}
+
+export interface InvestmentDetail {
+  id: string;
+  fs_name: string;
+  type: SearchHit["type"];
+  currency: string;
+  venue_mic: string | null;
+  approved_status: SearchHit["approved_status"];
+  identifiers: { scheme: string; value: string; exchange: string | null; valid_to: string | null }[];
+  issues: { kind: string; severity: string; detail: string }[];
+  tradingview_url?: string | null;
+}

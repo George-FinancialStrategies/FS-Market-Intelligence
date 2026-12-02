@@ -89,3 +89,11 @@ def test_provider_mapping_carries_the_key(conn):
 def test_audit_log_records_creation(conn):
     import_row(conn, row())
     assert conn.execute("SELECT COUNT(*) FROM audit_log WHERE action='create'").fetchone()[0] == 1
+
+
+def test_similar_fx_pair_names_are_distinct_instruments_not_review_items(conn):
+    a = import_row(conn, ImportRow("NZD/USD", "FX", "USD", "NZDUSD"))
+    b = import_row(conn, ImportRow("NZD/AUD", "FX", "AUD", "NZDAUD"))
+    assert a.action == b.action == "created" and a.investment_id != b.investment_id
+    assert import_row(conn, ImportRow("NZD/USD", "FX", "USD", "NZDUSD")).action == "matched"   # exact still matches
+    assert count(conn, "import_review_queue") == 0

@@ -170,7 +170,9 @@ def import_row(conn: sqlite3.Connection, row: ImportRow, *, source_file: str | N
             (row.isin.upper(),)).fetchone():
         # Known instrument on a different venue/currency/share class: a new listing, not a duplicate.
         return Outcome("created", create_investment(conn, row, user_id=user_id))
-    fuzzy = best_fuzzy(conn, row)
+    # FX pairs are identified by their pair code, so similar names ("NZD/USD" vs "NZD/AUD") are
+    # different instruments, not possible duplicates.
+    fuzzy = None if row.type == "FX" else best_fuzzy(conn, row)
     if fuzzy:
         cid, score = fuzzy
         cur = conn.execute(

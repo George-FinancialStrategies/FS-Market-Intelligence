@@ -19,6 +19,8 @@ class Settings:
     provider: str = field(default_factory=lambda: os.environ.get("FS_PROVIDER", "fixture").lower())
     eodhd_enabled: bool = field(default_factory=lambda: _flag("FS_EODHD_ENABLED", False))
     default_user: str = field(default_factory=lambda: os.environ.get("FS_DEFAULT_USER") or getpass.getuser())
+    group_editors: frozenset = field(default_factory=lambda: frozenset(
+        x.strip().lower() for x in os.environ.get("FS_GROUP_EDITORS", "").split(",") if x.strip()))
     scheduler_enabled: bool = field(default_factory=lambda: _flag("FS_SCHEDULER", True))
     refresh_interval_minutes: int = field(default_factory=lambda: int(os.environ.get("FS_REFRESH_INTERVAL_MIN", "15")))
     post_close_buffer_minutes: int = field(default_factory=lambda: int(os.environ.get("FS_POST_CLOSE_BUFFER_MIN", "45")))

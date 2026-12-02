@@ -1,0 +1,80 @@
+import type {
+  BarsResponse,
+  Health,
+  IndicatorsResponse,
+  InvestmentDetail,
+  SearchHit,
+  Timeframe,
+  Watchlist,
+  WatchlistMeta,
+} from "./types";
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+type Params = Record<string, string | number | boolean | undefined | string[]>;
+
+export function buildQuery(params: Params = {}): string {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v === undefined) continue;
+    if (Array.isArray(v)) v.forEach((x) => q.append(k, x));
+    else q.append(k, String(v));
+  }
+  const s = q.toString();
+  return s ? `?${s}` : "";
+}
+
+async function request<T>(method: string, path: string, params?: Params, body?: unknown, signal?: AbortSignal): Promise<T> {
+  const res = await fetch(`/api${path}${buildQuery(params)}`, {
+    method,
+    signal,
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!res.ok) {
+    let detail = res.statusText;
+    try {
+      const j = await res.json();
+      detail = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail ?? j);
+    } catch {
+      /* non-JSON error body */
+    }
+    throw new ApiError(res.status, detail);
+  }
+  return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
+}
+
+export const api = {
+  health: () => request<Health>("GET", "/health"),
+  search: (q: string, signal?: AbortSignal) => request<SearchHit[]>("GET", "/search", { q, limit: 20 }, undefined, signal),
+  investment: (id: string) => request<InvestmentDetail>("GET", `/investments/${id}`),
+  bars: (id: string, interval: Timeframe, start: string, signal?: AbortSignal) =>
+    request<BarsResponse>("GET", `/investments/${id}/bars`, { interval, start }, undefined, signal),
+  indicators: (id: string, interval: Timeframe, specs: string[], start: string, signal?: AbortSignal) =>
+    request<IndicatorsResponse>(
+      "GET",
+      `/investments/${id}/indicators`,
+      // bars were just fetched, so do not trigger a second provider fetch
+      { interval, start, refresh: false, ind: specs.length ? specs : ["sma:20"] },
+      undefined,
+      signal,
+    ),
+  watchlists: () => request<WatchlistMeta[]>("GET", "/watchlists"),
+  watchlist: (id: number) => request<Watchlist>("GET", `/watchlists/${id}`),
+  createWatchlist: (name: string, kind: "personal" | "approved_group" = "personal") =>
+    request<{ id: number }>("POST", "/watchlists", undefined, { name, kind }),
+  renameWatchlist: (id: number, name: string) => request<{ ok: boolean }>("PUT", `/watchlists/${id}`, undefined, { name }),
+  deleteWatchlist: (id: number) => request<void>("DELETE", `/watchlists/${id}`),
+  addItem: (id: number, investmentId: string) =>
+    request<{ added: boolean }>("POST", `/watchlists/${id}/items`, undefined, { investment_id: investmentId }),
+  removeItem: (id: number, investmentId: string) => request<void>("DELETE", `/watchlists/${id}/items/${investmentId}`),
+  refreshWatchlist: (id: number) => request<{ refreshed: Record<string, string> }>("POST", `/watchlists/${id}/refresh`),
+};
