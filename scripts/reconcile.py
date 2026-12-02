@@ -17,7 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "apps" / "api"))
 
-from app.config import Settings
+from app.config import Settings, load_env_file
 from app.providers.base import ProviderError
 from app.providers.registry import get_provider
 from app.services.coverage import load_universe
@@ -25,6 +25,7 @@ from app.services.reconcile import load_reference, reconcile, render
 
 
 async def main() -> int:
+    load_env_file()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("reference", type=Path)
     ap.add_argument("--universe", type=Path, default=ROOT / "config" / "test-universe.csv")

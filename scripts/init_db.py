@@ -11,12 +11,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "apps" / "api"))
 
-from app.config import Settings
+from app.config import Settings, load_env_file
 from app.db.connection import open_db
 from app.services.seed import APPROVED_GROUP, seed_universe
 
 
 def main() -> None:
+    load_env_file()
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--db", type=Path, default=Settings().db_path)
     ap.add_argument("--seed-universe", action="store_true",
