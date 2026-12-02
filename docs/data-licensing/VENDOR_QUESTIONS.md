@@ -1,7 +1,8 @@
 # Vendor questions
 
 Source: `docs/research.md`, section "Questions to send providers". Send the same written
-questions to every shortlisted provider (EODHD, Twelve Data, Marketstack, Tiingo) and record the
+questions to every shortlisted provider (EODHD, Twelve Data, Marketstack, Tiingo, and FinancialData.Net, added 3 Dec 2026 after the founder found its
+Python SDK) and record the
 answers in [RIGHTS_MATRIX.md](RIGHTS_MATRIX.md). Do not enable a real provider in production until
 its row is complete and the answers permit internal, multi-adviser, cached use.
 
@@ -24,6 +25,28 @@ its row is complete and the answers permit internal, multi-adviser, cached use.
 15. What SLA/data correction process applies to erroneous prices?
 16. Is failover/redundant access permitted?
 17. Can we use a shared service account or must each adviser be individually entitled?
+
+### Extra questions for FinancialData.Net
+
+Found via its official Python SDK (`github.com/financialdatanet/fdnpy`, MIT licence, which covers the SDK
+code only; no data-use terms were found in the repo). From a read of the SDK on 3 Dec 2026, NOT yet verified
+with the vendor:
+
+- International stock prices list Toronto, London, Frankfurt, Euronext Paris/Amsterdam, Tokyo, Hong Kong,
+  Singapore, Indonesia, Malaysia, Korea, Brazil, Mexico and India. **NZX and ASX were not listed.**
+- There is no search endpoint (symbol lists only), and the daily price sample had no adjusted close.
+
+Ask, in writing:
+
+1. Are NZX and ASX equities, ETFs and indices covered? If so, which endpoint and which subscription tier?
+2. Are dividends and splits available for those exchanges, and what are the response fields?
+3. Is an adjusted close provided, or must adjustments be derived from the dividend/split history?
+4. What are the rate limits and the per-call record limit (the SDK mentions 300 records per call)?
+5. Can the API key be sent in a header? The SDK sends it as a `?key=` query parameter, which is easy to leak
+   through logs and proxies.
+6. Which tiers are personal-use only, and what applies to business use by a regulated NZ advice firm?
+7. Are forex pairs such as NZD/USD and NZD/AUD included, and from which tier?
+8. Are NZ managed funds available (the SDK lists mutual-fund symbols; coverage outside the US is unknown)?
 
 ## TradingView
 

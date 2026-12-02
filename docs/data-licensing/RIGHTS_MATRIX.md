@@ -10,4 +10,5 @@ writing, and link the reply (email/PDF) in the last column.
 | Twelve Data | | | | | | | | | | | | | | | | | | | | | |
 | Marketstack | | | | | | | | | | | | | | | | | | | | | |
 | Tiingo | | | | | | | | | | | | | | | | | | | | | |
+| FinancialData.Net | | | | | | | | | | | | | | | | | | | | | |
 | TradingView (Advanced Charts) | | | | | | | | | | | | | | | | | | | | | |

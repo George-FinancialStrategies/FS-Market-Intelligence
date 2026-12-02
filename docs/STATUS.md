@@ -65,6 +65,9 @@ Open http://127.0.0.1:8000. Tests: `.\.venv\Scripts\python -m pytest -q`, then i
 ## Open items and caveats
 
 - **EODHD is unverified live.** No API key was available. The adapter follows the official docs and is tested against a hand-built, labelled docs-derived fixture. The exchange codes for NZX (`NZ`), ASX (`AU`) and Amsterdam (`AS`) and the `NZDUSD.FOREX` form were not confirmed in the docs. Run `check_coverage.py` with a key to confirm. The commercial licence page was not read.
+- **FinancialData.Net** (found 3 Dec 2026 via its MIT-licensed SDK) is on the vendor shortlist. Its SDK lists
+  no NZX/ASX coverage, so no adapter is planned until the vendor confirms coverage and business-use rights. Do
+  not add the SDK as a dependency: it retries without limit on 429/5xx and sends the key in the URL.
 - **Market-data rights are unconfirmed.** Fill in `docs/data-licensing/RIGHTS_MATRIX.md` from the vendor answers before any real provider is used for business.
 - **TradingView exchange prefixes** (`app/services/links.py`) are best effort. Click real links to verify, especially AMEX for NYSE Arca ETFs.
 - TA-Lib 0.8 returns RSI 50 for a flat series (older releases returned 0). The fallback matches 0.8.
