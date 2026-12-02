@@ -13,9 +13,6 @@ def audit(conn: sqlite3.Connection, action: str, entity: str, entity_id: str | i
 
 
 def get_or_create_user(conn: sqlite3.Connection, username: str) -> int:
-    row = conn.execute("SELECT id FROM app_user WHERE username = ?", (username,)).fetchone()
-    if row:
-        return row["id"]
-    cur = conn.execute("INSERT INTO app_user(username, display_name) VALUES (?, ?)",
-                       (username, username))
-    return int(cur.lastrowid)
+    """Atomic: two simultaneous first requests for the same new user must not collide."""
+    conn.execute("INSERT OR IGNORE INTO app_user(username, display_name) VALUES (?, ?)", (username, username))
+    return int(conn.execute("SELECT id FROM app_user WHERE username = ?", (username,)).fetchone()["id"])

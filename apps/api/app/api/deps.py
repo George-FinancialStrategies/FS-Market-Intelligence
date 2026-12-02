@@ -31,16 +31,20 @@ class User:
         return not editors or self.name.lower() in editors
 
 
-def ctx(request: Request) -> Context:
+# INVARIANT: every dependency and handler that touches the database is `async def`, so it runs on
+# the event-loop thread. The app shares ONE sqlite connection (explicit BEGIN IMMEDIATE transactions),
+# and FastAPI runs plain `def` dependencies in a thread pool, which would interleave connection use
+# across threads (InterfaceError / lost writes). tests/integration/test_concurrency.py guards this.
+async def ctx(request: Request) -> Context:
     return request.app.state.ctx
 
 
-def current_user_info(request: Request, c: Context = Depends(ctx)) -> User:
+async def current_user_info(request: Request, c: Context = Depends(ctx)) -> User:
     # Local/office-trusted deployment: identity comes from a header set by the reverse proxy,
     # falling back to the Windows user running the server. This is not authentication.
     name = (request.headers.get("x-fs-user") or c.settings.default_user).strip()
     return User(get_or_create_user(c.conn, name), name)
 
 
-def current_user(u: User = Depends(current_user_info)) -> int:
+async def current_user(u: User = Depends(current_user_info)) -> int:
     return u.id

@@ -3,6 +3,9 @@ import type {
   Health,
   IndicatorsResponse,
   InvestmentDetail,
+  LayoutInput,
+  LayoutMeta,
+  SavedLayout,
   SearchHit,
   Timeframe,
   Watchlist,
@@ -76,5 +79,10 @@ export const api = {
   addItem: (id: number, investmentId: string) =>
     request<{ added: boolean }>("POST", `/watchlists/${id}/items`, undefined, { investment_id: investmentId }),
   removeItem: (id: number, investmentId: string) => request<void>("DELETE", `/watchlists/${id}/items/${investmentId}`),
+  layouts: () => request<LayoutMeta[]>("GET", "/layouts"),
+  layout: (id: number) => request<SavedLayout>("GET", `/layouts/${id}`),
+  createLayout: (l: LayoutInput) => request<{ id: number }>("POST", "/layouts", undefined, l),
+  updateLayout: (id: number, l: LayoutInput) => request<{ id: number }>("PUT", `/layouts/${id}`, undefined, l),
+  deleteLayout: (id: number) => request<void>("DELETE", `/layouts/${id}`),
   refreshWatchlist: (id: number) => request<{ refreshed: Record<string, string> }>("POST", `/watchlists/${id}/refresh`),
 };

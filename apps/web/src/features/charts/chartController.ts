@@ -8,9 +8,11 @@ import {
   createChart,
   type IChartApi,
   type ISeriesApi,
+  type MouseEventParams,
   type SeriesType,
 } from "lightweight-charts";
 import type { ChartPlan, SeriesKind, SeriesPlan } from "./chartPlan";
+import { nearestIndexAtOrBefore, timeToString, type ChartTime } from "./crosshair";
 
 const DEFINITIONS = {
   candles: CandlestickSeries,
@@ -23,6 +25,14 @@ const DEFINITIONS = {
 export class ChartController {
   private chart: IChartApi;
   private series: ISeriesApi<SeriesType>[] = [];
+  private priceSeries: ISeriesApi<SeriesType> | null = null;
+  private times: string[] = [];
+  private closes: number[] = [];
+  private shown: string | null = null;
+  /** Last time we pushed programmatically; the resulting chart event is ours, not the user's. */
+  private lastSet: string | null | undefined;
+  private onShown?: (time: string | null) => void;
+  private unsubscribe: (() => void) | null = null;
 
   constructor(el: HTMLElement) {
     this.chart = createChart(el, {
@@ -43,7 +53,15 @@ export class ChartController {
   apply(plan: ChartPlan): void {
     for (const s of this.series) this.chart.removeSeries(s);
     this.series = [];
-    for (const sp of plan.series) this.series.push(this.add(sp));
+    this.priceSeries = null;
+    for (const sp of plan.series) {
+      const s = this.add(sp);
+      this.series.push(s);
+      if (sp.id === "price") this.priceSeries = s;
+    }
+    const price = plan.series.find((s) => s.id === "price");
+    this.times = (price?.data ?? []).map((d) => d.time);
+    this.closes = (price?.data ?? []).map((d) => d.close ?? d.value ?? 0);
     const panes = this.chart.panes();
     plan.paneStretch.forEach((f, i) => panes[i]?.setStretchFactor(f));
   }
@@ -72,7 +90,51 @@ export class ChartController {
     this.chart.timeScale().fitContent();
   }
 
+  // ------------------------------------------------------------------ crosshair linking
+  /** Called with the time under the pointer (null when it leaves). Programmatic moves are not reported. */
+  onCrosshair(cb: (time: string | null) => void): () => void {
+    const handler = (param: MouseEventParams) => {
+      const t = timeToString(param.time as ChartTime | undefined);
+      if (t === this.lastSet) return;           // echo of our own setCrosshair
+      this.lastSet = undefined;
+      this.setShown(t);
+      cb(t);
+    };
+    this.chart.subscribeCrosshairMove(handler);
+    this.unsubscribe = () => this.chart.unsubscribeCrosshairMove(handler);
+    return this.unsubscribe;
+  }
+
+  /** Show the crosshair at the bar containing `time` (latest bar at or before it), or hide it. */
+  setCrosshair(time: string | null): void {
+    const i = time === null ? -1 : nearestIndexAtOrBefore(this.times, time);
+    if (i < 0 || !this.priceSeries) {
+      this.lastSet = null;
+      this.chart.clearCrosshairPosition();
+      this.setShown(null);
+      return;
+    }
+    this.lastSet = this.times[i];
+    this.chart.setCrosshairPosition(this.closes[i], this.times[i] as never, this.priceSeries);
+    this.setShown(this.times[i]);
+  }
+
+  /** The bar time the crosshair currently sits on (user hover or linked), for badges and tests. */
+  get crosshairTime(): string | null {
+    return this.shown;
+  }
+
+  onCrosshairShown(cb: (time: string | null) => void): void {
+    this.onShown = cb;
+  }
+
+  private setShown(t: string | null): void {
+    this.shown = t;
+    this.onShown?.(t);
+  }
+
   destroy(): void {
+    this.unsubscribe?.();
     this.chart.remove();
     this.series = [];
   }

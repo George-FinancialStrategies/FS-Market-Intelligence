@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef } from "react";
 import { api } from "../../api/client";
-import type { RangeKey, Timeframe } from "../../api/types";
 import { QualityBadges } from "../../components/QualityBadges";
 import { fmtPrice } from "../../lib/format";
 import { specsFor } from "../../lib/indicators";
@@ -12,49 +11,65 @@ import { buildPlan } from "./chartPlan";
 import { ChartController } from "./chartController";
 import { IndicatorBar } from "./IndicatorBar";
 
-interface Props {
-  investmentId: string;
-  timeframe: Timeframe;
-  range: RangeKey;
-  indicatorIds: string[];
-  onTimeframe: (t: Timeframe) => void;
-  onRange: (r: RangeKey) => void;
-  onToggleIndicator: (id: string) => void;
-}
+/** One chart panel. Reads its symbol, timeframe and indicators from the workspace by index. */
+export function ChartPanel({ index }: { index: number }) {
+  const { state, dispatch } = useWorkspace();
+  const ui = useUi();
+  const panel = state.panels[index];
+  const id = panel.investmentId;
+  const compact = state.layoutCount > 1;
+  const isActive = state.active === index;
+  const linkCrosshair = state.links.crosshair;
 
-export function ChartPanel(p: Props) {
-  const { state } = useWorkspace();
-  const { toast, bumpWatchlists } = useUi();
   const host = useRef<HTMLDivElement>(null);
   const controller = useRef<ChartController | null>(null);
 
-  const detail = useAsync(() => api.investment(p.investmentId), [p.investmentId]);
-  const specs = specsFor(p.indicatorIds);
-  const start = fetchStart(p.range, todayIso());
+  const detail = useAsync(() => (id ? api.investment(id) : Promise.resolve(null)), [id]);
+  const specs = specsFor(panel.indicators);
+  const start = fetchStart(state.range, todayIso());
 
   const data = useAsync(async (signal) => {
-    const bars = await api.bars(p.investmentId, p.timeframe, start, signal);
-    const ind = specs.length ? await api.indicators(p.investmentId, p.timeframe, specs, start, signal) : null;
+    if (!id) return null;
+    const bars = await api.bars(id, panel.timeframe, start, signal);
+    const ind = specs.length ? await api.indicators(id, panel.timeframe, specs, start, signal) : null;
     return { bars, ind };
-  }, [p.investmentId, p.timeframe, start, specs.join("|")]);
+  }, [id, panel.timeframe, start, specs.join("|")]);
 
+  // One chart instance per panel for the life of the component.
   useEffect(() => {
     if (!host.current) return;
-    controller.current = new ChartController(host.current);
-    return () => { controller.current?.destroy(); controller.current = null; };
+    const el = host.current;
+    const c = new ChartController(el);
+    c.onCrosshairShown((t) => el.setAttribute("data-crosshair", t ?? ""));
+    controller.current = c;
+    return () => { c.destroy(); controller.current = null; };
   }, []);
+
+  // Crosshair: always track my own pointer (it feeds the panel's readout); share it with the other
+  // panels only while the crosshair link is on.
+  useEffect(() => {
+    const c = controller.current;
+    if (!c) return;
+    const busId = `panel-${index}`;
+    const off = c.onCrosshair((t) => { if (linkCrosshair) ui.crosshair.publish(busId, t); });
+    const unsub = linkCrosshair ? ui.crosshair.subscribe(busId, (t) => c.setCrosshair(t)) : () => undefined;
+    if (!linkCrosshair) c.setCrosshair(null);       // drop any crosshair left over from a linked move
+    ui.crosshair.reset();
+    return () => { off(); unsub(); };
+  }, [linkCrosshair, index, ui.crosshair]);
 
   const d = data.data;
   const plan = useMemo(() => (d ? buildPlan(d.bars.bars, d.ind?.indicators ?? []) : null), [d]);
   useEffect(() => {
     const c = controller.current;
-    if (!c || !d || !plan) return;
+    if (!c) return;
+    if (!d || !plan) { c.apply({ series: [], paneStretch: [1], candles: false, notices: [] }); return; }
     c.apply(plan);
     if (d.bars.bars.length) {
-      const w = visibleWindow(p.range, d.bars.bars[0].time, d.bars.bars[d.bars.bars.length - 1].time);
+      const w = visibleWindow(state.range, d.bars.bars[0].time, d.bars.bars[d.bars.bars.length - 1].time);
       c.setVisibleRange(w.from, w.to);
     }
-  }, [d, plan, p.range]);
+  }, [d, plan, state.range]);
 
   const info = detail.data;
   const ticker = info?.identifiers.find((i) => i.scheme === "TICKER" && !i.valid_to)?.value ?? "";
@@ -62,41 +77,51 @@ export function ChartPanel(p: Props) {
   const notices = [...(plan?.notices ?? []), ...(d?.ind?.warnings ?? [])];
 
   const addToList = async () => {
-    if (state.watchlistId === null) { toast("Choose a watchlist first", "bad"); return; }
+    if (!id) return;
+    if (state.watchlistId === null) { ui.toast("Choose a watchlist first", "bad"); return; }
     try {
-      const r = await api.addItem(state.watchlistId, p.investmentId);
-      toast(r.added ? "Added to watchlist" : "Already in this watchlist", r.added ? "ok" : "info");
-      bumpWatchlists();
-    } catch (e) { toast(e instanceof Error ? e.message : "Could not add", "bad"); }
+      const r = await api.addItem(state.watchlistId, id);
+      ui.toast(r.added ? "Added to watchlist" : "Already in this watchlist", r.added ? "ok" : "info");
+      ui.bumpWatchlists();
+    } catch (e) { ui.toast(e instanceof Error ? e.message : "Could not add", "bad"); }
   };
 
   return (
-    <section className="chart-panel card" aria-label="Chart">
+    <section
+      className={`chart-panel card${compact ? " compact" : ""}${compact && isActive ? " active" : ""}`}
+      aria-label={`Chart ${index + 1}`}
+      data-testid={`chart-panel-${index}`}
+      data-symbol={ticker}
+      data-timeframe={panel.timeframe}
+      onMouseDown={() => dispatch({ type: "active", index })}
+    >
       <div className="charthead">
-        <div>
+        <div className="titles">
           <h2>
-            <span className="sym">{ticker}</span> {info?.fs_name ?? ""}
+            <span className="sym">{ticker || (id ? "…" : "Empty")}</span> <span className="nm">{info?.fs_name ?? ""}</span>
           </h2>
           <div className="sub">
-            {info ? `${TYPE_LABEL[info.type] ?? info.type} · ${venueLabel(info.venue_mic, info.type)} · ${info.currency}` : ""}
-            {last && <> · Last close <strong>{fmtPrice(last.close, info?.currency)}</strong></>}
+            {info ? `${TYPE_LABEL[info.type] ?? info.type} · ${venueLabel(info.venue_mic, info.type)} · ${info.currency}` : id ? "" : "Pick an investment with Ctrl+K"}
+            {last && <> · Last <strong>{fmtPrice(last.close, info?.currency)}</strong></>}
             {info && info.approved_status !== "approved" && <em className="tag">{info.approved_status}</em>}
           </div>
         </div>
-        <div className="btns">
-          <button onClick={addToList} title="Add to the selected watchlist">＋ Watchlist</button>
-        </div>
+        {id && <div className="btns"><button onClick={addToList} title="Add to the selected watchlist">＋ Watchlist</button></div>}
       </div>
 
-      <IndicatorBar timeframe={p.timeframe} range={p.range} indicators={p.indicatorIds}
-        onTimeframe={p.onTimeframe} onRange={p.onRange} onToggle={p.onToggleIndicator} />
+      {id && (
+        <IndicatorBar timeframe={panel.timeframe} indicators={panel.indicators} compact={compact}
+          onTimeframe={(value) => dispatch({ type: "timeframe", value, panel: index })}
+          onToggle={(ind) => dispatch({ type: "toggleIndicator", id: ind, panel: index })} />
+      )}
 
       {d && <QualityBadges provenance={d.bars.provenance} freshness={d.bars.freshness} gaps={d.bars.gaps}
         partialLastBar={d.ind?.partial_last_bar} fetch={d.bars.fetch} />}
 
       <div className="chart-wrap">
-        <div ref={host} className="chart" data-testid="chart" />
-        {data.loading && <div className="overlay">Loading…</div>}
+        <div ref={host} className="chart" data-testid={`chart-${index}`} />
+        {!id && <div className="overlay">No investment selected. Press <kbd>Ctrl</kbd> <kbd>K</kbd> or pick one from the watchlist.</div>}
+        {id && data.loading && <div className="overlay">Loading…</div>}
         {data.error && (
           <div className="overlay error" role="alert">
             <p>{data.error}</p>
@@ -108,9 +133,9 @@ export function ChartPanel(p: Props) {
         )}
       </div>
 
-      {notices.length > 0 && (
-        <ul className="notices">{notices.map((n, i) => <li key={i}>{n}</li>)}</ul>
-      )}
+      {notices.length > 0 && (compact
+        ? <div className="notices compact-note" title={notices.join("\n")}>⚠ {notices.length} note{notices.length === 1 ? "" : "s"} (hover)</div>
+        : <ul className="notices">{notices.map((n, i) => <li key={i}>{n}</li>)}</ul>)}
     </section>
   );
 }

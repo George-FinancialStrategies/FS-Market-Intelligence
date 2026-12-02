@@ -153,3 +153,29 @@ export interface InvestmentDetail {
   issues: { kind: string; severity: string; detail: string }[];
   tradingview_url?: string | null;
 }
+
+export type LayoutCount = 1 | 2 | 4;
+
+export interface LayoutMeta {
+  id: number;
+  name: string;
+  panel_count: LayoutCount;
+  link_symbol: boolean;
+  link_timeframe: boolean;
+  link_crosshair: boolean;
+  updated_at: string;
+}
+
+export interface LayoutPanel {
+  slot: number;
+  investment_id: string | null;
+  timeframe: Timeframe;
+  indicators: string[];
+  options: { range?: RangeKey };
+}
+
+export interface SavedLayout extends LayoutMeta {
+  panels: LayoutPanel[];
+}
+
+export type LayoutInput = Omit<SavedLayout, "id" | "updated_at">;

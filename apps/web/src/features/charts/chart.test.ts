@@ -83,7 +83,7 @@ describe("buildPlan", () => {
 });
 
 // ---- controller, with the chart library mocked --------------------------------------------------
-const calls = { addSeries: [] as { def: string; pane: number; options: Record<string, unknown> }[], removed: 0, range: null as unknown, stretch: [] as number[], priceLines: 0, destroyed: false };
+const calls = { crosshairSet: [] as unknown[][], crosshairCleared: 0, handler: null as null | ((p: { time?: unknown }) => void), unsubscribed: 0, addSeries: [] as { def: string; pane: number; options: Record<string, unknown> }[], removed: 0, range: null as unknown, stretch: [] as number[], priceLines: 0, destroyed: false };
 
 vi.mock("lightweight-charts", () => {
   const mk = (name: string) => ({ name });
@@ -98,13 +98,17 @@ vi.mock("lightweight-charts", () => {
       removeSeries: () => { calls.removed++; },
       panes: () => [0, 1, 2].map((i) => ({ setStretchFactor: (f: number) => { calls.stretch[i] = f; } })),
       timeScale: () => ({ setVisibleRange: (r: unknown) => { calls.range = r; }, fitContent: vi.fn() }),
+      subscribeCrosshairMove: (h: (p: { time?: unknown }) => void) => { calls.handler = h; },
+      unsubscribeCrosshairMove: () => { calls.unsubscribed++; },
+      setCrosshairPosition: (...a: unknown[]) => { calls.crosshairSet.push(a); },
+      clearCrosshairPosition: () => { calls.crosshairCleared++; },
       remove: () => { calls.destroyed = true; },
     }),
   };
 });
 
 describe("ChartController", () => {
-  beforeEach(() => { calls.addSeries = []; calls.removed = 0; calls.stretch = []; calls.priceLines = 0; calls.destroyed = false; });
+  beforeEach(() => { calls.crosshairSet = []; calls.crosshairCleared = 0; calls.handler = null; calls.unsubscribed = 0; calls.addSeries = []; calls.removed = 0; calls.stretch = []; calls.priceLines = 0; calls.destroyed = false; });
 
   it("applies a plan, replaces old series and sets pane sizes", async () => {
     const { ChartController } = await import("./chartController");
@@ -129,5 +133,57 @@ describe("ChartController", () => {
     const rsi = calls.addSeries[1].options;
     expect(typeof rsi.autoscaleInfoProvider).toBe("function");
     expect((rsi.autoscaleInfoProvider as () => unknown)()).toEqual({ priceRange: { minValue: 0, maxValue: 100 } });
+  });
+});
+
+describe("ChartController crosshair linking", () => {
+  const weekly = [bar("2026-11-02", 10), bar("2026-11-09", 11), bar("2026-11-16", 12)];
+
+  async function make() {
+    const { ChartController } = await import("./chartController");
+    const c = new ChartController(document.createElement("div"));
+    c.apply(buildPlan(weekly, []));
+    return c;
+  }
+
+  it("moves the crosshair to the bar containing a linked date, at that bar's close", async () => {
+    const c = await make();
+    c.setCrosshair("2026-11-12");                       // a Thursday inside the week of the 9th
+    expect(calls.crosshairSet).toHaveLength(1);
+    expect(calls.crosshairSet[0].slice(0, 2)).toEqual([11, "2026-11-09"]);
+    expect(c.crosshairTime).toBe("2026-11-09");
+  });
+
+  it("clears the crosshair for null and for dates before the first bar", async () => {
+    const c = await make();
+    c.setCrosshair("2026-11-12");
+    c.setCrosshair(null);
+    c.setCrosshair("2026-10-01");
+    expect(calls.crosshairCleared).toBe(2);
+    expect(c.crosshairTime).toBeNull();
+  });
+
+  it("reports user hover but not its own programmatic moves (no feedback loop)", async () => {
+    const c = await make();
+    const seen: (string | null)[] = [];
+    c.onCrosshair((t) => seen.push(t));
+    calls.handler!({ time: { year: 2026, month: 11, day: 10 } });   // the user hovers
+    expect(seen).toEqual(["2026-11-10"]);
+    c.setCrosshair("2026-11-12");                                    // linked move from another panel...
+    calls.handler!({ time: "2026-11-09" });                          // ...whose echo event must be swallowed
+    expect(seen).toEqual(["2026-11-10"]);
+    calls.handler!({ time: undefined });                             // user leaves the chart
+    expect(seen).toEqual(["2026-11-10", null]);
+  });
+
+  it("exposes the shown time to the UI and unsubscribes on destroy", async () => {
+    const c = await make();
+    const shown: (string | null)[] = [];
+    c.onCrosshairShown((t) => shown.push(t));
+    c.onCrosshair(() => undefined);
+    calls.handler!({ time: "2026-11-16" });
+    expect(shown).toEqual(["2026-11-16"]);
+    c.destroy();
+    expect(calls.unsubscribed).toBe(1);
   });
 });

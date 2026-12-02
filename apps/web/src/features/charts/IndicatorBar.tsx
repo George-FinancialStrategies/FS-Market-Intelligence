@@ -1,17 +1,47 @@
+import { useEffect, useRef, useState } from "react";
 import { INDICATOR_PRESETS } from "../../lib/indicators";
-import { RANGES, TIMEFRAMES } from "../../lib/ranges";
-import type { RangeKey, Timeframe } from "../../api/types";
+import { TIMEFRAMES } from "../../lib/ranges";
+import type { Timeframe } from "../../api/types";
 
 interface Props {
   timeframe: Timeframe;
-  range: RangeKey;
   indicators: string[];
+  compact: boolean;
   onTimeframe: (t: Timeframe) => void;
-  onRange: (r: RangeKey) => void;
   onToggle: (id: string) => void;
 }
 
-export function IndicatorBar({ timeframe, range, indicators, onTimeframe, onRange, onToggle }: Props) {
+export function IndicatorMenu({ indicators, onToggle }: Pick<Props, "indicators" | "onToggle">) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", esc); };
+  }, [open]);
+  return (
+    <div className="menu" ref={ref}>
+      <button aria-haspopup="true" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        Indicators ({indicators.length}) ▾
+      </button>
+      {open && (
+        <div className="popover" role="menu" aria-label="Indicators">
+          {INDICATOR_PRESETS.map((p) => (
+            <button key={p.id} role="menuitemcheckbox" aria-checked={indicators.includes(p.id)}
+              className={indicators.includes(p.id) ? "on" : ""} onClick={() => onToggle(p.id)}>
+              {indicators.includes(p.id) ? "✓ " : ""}{p.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function IndicatorBar({ timeframe, indicators, compact, onTimeframe, onToggle }: Props) {
   return (
     <div className="controls">
       <div className="btns" role="group" aria-label="Timeframe">
@@ -22,19 +52,18 @@ export function IndicatorBar({ timeframe, range, indicators, onTimeframe, onRang
           </button>
         ))}
       </div>
-      <div className="btns" role="group" aria-label="Range">
-        {RANGES.map((r) => (
-          <button key={r} className={r === range ? "on" : ""} onClick={() => onRange(r)}>{r}</button>
-        ))}
-      </div>
-      <div className="btns chips" role="group" aria-label="Indicators">
-        {INDICATOR_PRESETS.map((p) => (
-          <button key={p.id} className={indicators.includes(p.id) ? "on" : ""} aria-pressed={indicators.includes(p.id)}
-            onClick={() => onToggle(p.id)} title={p.group === "pane" ? "Separate pane" : "Overlay on price"}>
-            {p.label}
-          </button>
-        ))}
-      </div>
+      {compact ? (
+        <IndicatorMenu indicators={indicators} onToggle={onToggle} />
+      ) : (
+        <div className="btns chips" role="group" aria-label="Indicators">
+          {INDICATOR_PRESETS.map((p) => (
+            <button key={p.id} className={indicators.includes(p.id) ? "on" : ""} aria-pressed={indicators.includes(p.id)}
+              onClick={() => onToggle(p.id)} title={p.group === "pane" ? "Separate pane" : "Overlay on price"}>
+              {p.label}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

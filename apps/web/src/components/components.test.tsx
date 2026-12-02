@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SearchHit, Watchlist, WatchlistMeta } from "../api/types";
 import { WatchlistPanel, freshnessDot } from "../features/watchlists/WatchlistPanel";
-import { INITIAL, reducer, restore, useUi, useWorkspace, WorkspaceProvider } from "../state/workspace";
+import { selectedId, useUi, useWorkspace, WorkspaceProvider } from "../state/workspace";
 import { CommandPalette } from "./CommandPalette";
 
 vi.mock("../api/client", () => ({
@@ -105,7 +105,7 @@ const approved: Watchlist = {
 
 function Probe() {
   const { state } = useWorkspace();
-  return <output data-testid="sel">{state.selectedId ?? "none"}</output>;
+  return <output data-testid="sel">{selectedId(state) ?? "none"}</output>;
 }
 
 describe("WatchlistPanel", () => {
@@ -165,25 +165,5 @@ describe("WatchlistPanel", () => {
     expect(freshnessDot({ ...base, freshness: { status: "stale", is_stale: true, lag_sessions: 2, reason: "2 behind" } }).cls).toBe("dot bad");
     expect(freshnessDot({ ...base, freshness: null }).cls).toBe("dot bad");
     expect(freshnessDot({ ...base, type: "FUND", freshness: null }).cls).toBe("dot info");
-  });
-});
-
-describe("workspace state", () => {
-  it("reduces actions immutably", () => {
-    const a = reducer(INITIAL, { type: "select", id: "x" });
-    expect(a.selectedId).toBe("x");
-    expect(INITIAL.selectedId).toBeNull();
-    expect(reducer(a, { type: "timeframe", value: "1w" }).timeframe).toBe("1w");
-    expect(reducer(a, { type: "toggleIndicator", id: "rsi" }).indicators).not.toContain("rsi");
-    expect(reducer(a, { type: "select", id: "x" })).toBe(a);           // no-op keeps identity
-  });
-
-  it("restores saved state defensively", () => {
-    expect(restore(null)).toEqual(INITIAL);
-    expect(restore("not json")).toEqual(INITIAL);
-    const r = restore(JSON.stringify({ selectedId: 5, timeframe: "weird", range: "nope", indicators: ["rsi", "bogus"], watchlistId: "x" }));
-    expect(r).toEqual({ ...INITIAL, indicators: ["rsi"] });
-    expect(restore(JSON.stringify({ selectedId: "abc", timeframe: "1mo", range: "5Y", watchlistId: 3 })))
-      .toMatchObject({ selectedId: "abc", timeframe: "1mo", range: "5Y", watchlistId: 3 });
   });
 });

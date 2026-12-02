@@ -2,10 +2,11 @@ import { useEffect } from "react";
 import type { SearchHit } from "./api/types";
 import { CommandPalette } from "./components/CommandPalette";
 import { Header } from "./components/Header";
-import { ChartPanel } from "./features/charts/ChartPanel";
+import { ChartGrid } from "./features/charts/ChartGrid";
+import { WorkspaceToolbar } from "./features/layouts/WorkspaceToolbar";
 import { WatchlistPanel } from "./features/watchlists/WatchlistPanel";
 import { matchShortcut, stepIndex } from "./lib/shortcuts";
-import { useUi, useWorkspace } from "./state/workspace";
+import { selectedId, useUi, useWorkspace } from "./state/workspace";
 
 export function Toasts() {
   const { toasts } = useUi();
@@ -28,15 +29,17 @@ export function App() {
       if (a.type === "escape") { if (ui.paletteOpen) ui.setPaletteOpen(false); return; }
       if (ui.paletteOpen) return;
       if (a.type === "timeframe") dispatch({ type: "timeframe", value: a.value });
+      if (a.type === "layout") dispatch({ type: "layout", count: a.count });
       if (a.type === "step") {
         const ids = ui.listIds.current;
-        const next = ids[stepIndex(state.selectedId ? ids.indexOf(state.selectedId) : -1, a.delta, ids.length)];
+        const current = selectedId(state);
+        const next = ids[stepIndex(current ? ids.indexOf(current) : -1, a.delta, ids.length)];
         if (next) { e.preventDefault(); dispatch({ type: "select", id: next }); }
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [ui, dispatch, state.selectedId]);
+  }, [ui, dispatch, state]);
 
   // The chart panel fetches missing data on demand, so selecting is all that is needed.
   const onPick = (hit: SearchHit) => dispatch({ type: "select", id: hit.id });
@@ -47,23 +50,8 @@ export function App() {
       <div className="body">
         <aside className="sidebar"><WatchlistPanel /></aside>
         <main className="main">
-          {state.selectedId ? (
-            <ChartPanel
-              key={state.selectedId}
-              investmentId={state.selectedId}
-              timeframe={state.timeframe}
-              range={state.range}
-              indicatorIds={state.indicators}
-              onTimeframe={(value) => dispatch({ type: "timeframe", value })}
-              onRange={(value) => dispatch({ type: "range", value })}
-              onToggleIndicator={(id) => dispatch({ type: "toggleIndicator", id })}
-            />
-          ) : (
-            <div className="card empty">
-              <h2>Pick an investment</h2>
-              <p>Press <kbd>Ctrl</kbd> <kbd>K</kbd> to search, or choose one from the watchlist.</p>
-            </div>
-          )}
+          <WorkspaceToolbar />
+          <ChartGrid />
         </main>
       </div>
       <CommandPalette onSelect={onPick} />

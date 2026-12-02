@@ -42,7 +42,7 @@ test("Ctrl+K search opens an instrument and renders a chart with data-quality ba
   await page.goto("/");
   await openViaSearch(page, "cba", "CBA");
   await expect(page.getByRole("heading", { name: /CBA/ })).toBeVisible();
-  await expect(page.locator("[data-testid=chart] canvas").first()).toBeVisible();
+  await expect(page.locator("[data-testid=chart-0] canvas").first()).toBeVisible();
   const quality = page.getByRole("status", { name: "Data quality" });
   await expect(quality.getByTestId("badge-freshness")).toContainText("Up to date");
   await expect(quality.getByTestId("badge-licence")).toContainText("Synthetic fixture data");
@@ -53,7 +53,7 @@ test("Ctrl+K search opens an instrument and renders a chart with data-quality ba
 test("indicator chips add panes and timeframe keys switch the timeframe", async ({ page }) => {
   await page.goto("/");
   await page.getByTestId("wl-row-FPH").click();
-  const chart = page.getByTestId("chart");
+  const chart = page.getByTestId("chart-0");
   await expect(chart.locator("canvas").first()).toBeVisible();
   const before = await chart.locator("canvas").count();
   await page.getByRole("button", { name: "MACD" }).click();

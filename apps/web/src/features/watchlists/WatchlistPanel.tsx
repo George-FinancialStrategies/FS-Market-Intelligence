@@ -3,7 +3,7 @@ import { api } from "../../api/client";
 import type { WatchlistItem } from "../../api/types";
 import { fmtPct, fmtPrice, pctClass } from "../../lib/format";
 import { useAsync } from "../../lib/useAsync";
-import { useUi, useWorkspace } from "../../state/workspace";
+import { selectedId, useUi, useWorkspace } from "../../state/workspace";
 
 type Mode = "idle" | "creating" | "renaming";
 
@@ -105,7 +105,7 @@ export function WatchlistPanel() {
       <ul className="wl-items">
         {items.map((it) => {
           const dot = freshnessDot(it);
-          const selected = it.investment_id === state.selectedId;
+          const selected = it.investment_id === selectedId(state);
           return (
             <li key={it.investment_id} className={selected ? "sel" : ""} onClick={() => dispatch({ type: "select", id: it.investment_id })}
               data-testid={`wl-row-${it.ticker}`}>
