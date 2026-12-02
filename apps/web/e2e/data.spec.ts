@@ -236,3 +236,25 @@ test("managed funds: import unit prices with provenance, see the status, and tun
   await expect(funds.getByTestId("fund-row-HNZI")).toContainText("Stale · 5 days old");
   await expect(funds.getByLabel("Stale after days for Harbour NZ Index Shares Fund")).toHaveValue("3");
 });
+
+test("approvals: a pending investment can be approved, deactivated and found again", async ({ page }) => {
+  await openData(page);
+  const card = page.getByRole("region", { name: "Investment approvals" });
+  await card.getByLabel("Find investment").fill("APPR");
+  const row = card.getByTestId("approval-item").filter({ hasText: "Approval Test Holdings" });
+  await expect(row).toContainText("pending");
+
+  await row.getByRole("button", { name: "Approve" }).click();
+  await expect(card.getByTestId("approval-item")).toHaveCount(0);                    // no longer in the pending filter
+  await card.getByLabel("Status filter").selectOption("approved");
+  await expect(row).toContainText("approved");
+
+  await row.getByRole("button", { name: "Deactivate" }).click();
+  await expect(row).toContainText("inactive");
+  await expect(row.getByRole("button", { name: "Reactivate" })).toBeVisible();
+
+  await openData(page);                                                               // fresh page: it was saved on the server
+  await card.getByLabel("Status filter").selectOption("approved");
+  await card.getByLabel("Find investment").fill("APPR");
+  await expect(card.getByTestId("approval-item").filter({ hasText: "inactive" })).toHaveCount(1);
+});

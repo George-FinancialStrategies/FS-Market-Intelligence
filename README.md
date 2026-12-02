@@ -218,7 +218,8 @@ up to **2 MB and 5,000 rows**. Exports are UTF-8 with a BOM (Excel opens them co
 - **Fuzzy matches go to the review queue and are never merged automatically.** A name that merely resembles an existing one is
   shown beside it with the differences highlighted; a person chooses *same*, *different* or *reject*.
 - **Approval is privileged.** New investments are `pending`. Only approval editors (`FS_GROUP_EDITORS`) can approve, reject or
-  deactivate; for everyone else those columns are ignored and the report says so.
+  deactivate; for everyone else those columns are ignored and the report says so. The **Investment approvals** card in the Data tab
+  does the same one investment at a time (filter by status, search by name, ticker or ISIN); every change is audit-logged.
 
 ### Watchlists
 - **Export** the open list: `position,ticker,name,type,venue_mic,currency,isin,approved_status` (imports straight back in).

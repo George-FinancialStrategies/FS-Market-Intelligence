@@ -65,6 +65,8 @@ def main() -> None:
     seed_universe(conn)
     # A managed fund with no NAVs yet, so the browser tests can import unit prices for it.
     create_investment(conn, ImportRow("Harbour NZ Index Shares Fund", "FUND", "NZD", "HNZI", manager="Harbour"), approved_status="approved")
+    # A pending investment, so the browser tests can approve it.
+    create_investment(conn, ImportRow("Approval Test Holdings", "SHARE", "NZD", "APPR", "XNZE"))
     seed_fired_alert(conn)
     provider = FixtureProvider()
     # Warm the cache the way the scheduler does at startup, so watchlists show prices and freshness.

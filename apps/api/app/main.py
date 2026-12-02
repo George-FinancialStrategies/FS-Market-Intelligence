@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from app.analytics.performance import minor_unit
 from app.api import alerts as alerts_api
+from app.api import approval as approval_api
 from app.api import data_io as data_io_api
 from app.api import funds as funds_api
 from app.api import layouts as layouts_api
@@ -65,6 +66,7 @@ def create_app(settings: Settings | None = None, provider: MarketDataProvider | 
     app.include_router(data_io_api.router)          # before the generic /{id} routes: export.csv must not be read as an id
     app.include_router(watchlists_api.router)
     app.include_router(funds_api.router)
+    app.include_router(approval_api.router)
     app.include_router(layouts_api.router)
     app.include_router(alerts_api.router)
 

@@ -405,3 +405,13 @@ export interface FundImportReport {
   unchanged: number;
   rejected: { line: number; reason: string }[];
 }
+
+export type ApprovalStatus = "approved" | "pending" | "rejected";
+export interface ApprovalItem {
+  id: string; fs_name: string; type: string; currency: string; venue_mic: string | null; manager: string | null;
+  approved_status: ApprovalStatus; active: number; ticker: string | null; isin: string | null; created_at: string;
+}
+export interface ApprovalList {
+  can_edit: boolean; items: ApprovalItem[]; truncated: boolean; counts: Record<ApprovalStatus, number>;
+}
+export interface ApprovalChangeResult { id: string; approved_status: ApprovalStatus; active: boolean; changed: boolean }

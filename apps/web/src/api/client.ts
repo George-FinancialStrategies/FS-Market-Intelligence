@@ -1,4 +1,7 @@
 import type {
+  ApprovalChangeResult,
+  ApprovalList,
+  ApprovalStatus,
   AlertCondition,
   FundCadence,
   FundImportReport,
@@ -129,6 +132,10 @@ export const api = {
   reviewQueue: () => request<ReviewQueueResponse>("GET", "/review-queue"),
   resolveReview: (id: number, decision: ReviewDecision) =>
     request<{ id: number; decision: string; investment_id: string | null }>("POST", `/review-queue/${id}/resolve`, undefined, { decision }),
+  approvals: (status: ApprovalStatus | "", q: string) =>
+    request<ApprovalList>("GET", "/approvals", { status: status || undefined, q: q.trim() || undefined }),
+  changeApproval: (id: string, change: { status?: ApprovalStatus; active?: boolean }) =>
+    request<ApprovalChangeResult>("POST", `/approvals/${id}`, undefined, change),
   funds: () => request<FundsResponse>("GET", "/funds"),
   importFundNavs: (file: File, o: { source: string; document: string; dryRun: boolean }) => {
     const f = new FormData();
