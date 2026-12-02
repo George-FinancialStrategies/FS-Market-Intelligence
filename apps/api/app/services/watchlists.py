@@ -39,6 +39,18 @@ def _check_editable(row: sqlite3.Row, user_id: int, can_edit_groups: bool) -> No
         raise WatchlistNotFound("watchlist not found")
 
 
+def readable_watchlist(conn: sqlite3.Connection, watchlist_id: int, user_id: int) -> sqlite3.Row:
+    """The list if this user may see it (own personal list or any approved group)."""
+    return _visible(conn, watchlist_id, user_id)
+
+
+def editable_watchlist(conn: sqlite3.Connection, watchlist_id: int, user_id: int, can_edit_groups: bool) -> sqlite3.Row:
+    """The list if this user may change it; raises WatchlistNotFound / WatchlistForbidden otherwise."""
+    row = _visible(conn, watchlist_id, user_id)
+    _check_editable(row, user_id, can_edit_groups)
+    return row
+
+
 def list_watchlists(conn: sqlite3.Connection, user_id: int) -> list[dict]:
     if not conn.execute("SELECT 1 FROM watchlist WHERE owner_user_id=? LIMIT 1", (user_id,)).fetchone():
         conn.execute("INSERT INTO watchlist(name, owner_user_id, kind) VALUES (?,?, 'personal')",
