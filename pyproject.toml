@@ -40,3 +40,6 @@ addopts = "-m \"not e2e\""
 [tool.ruff]
 line-length = 100
 target-version = "py313"
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query"]

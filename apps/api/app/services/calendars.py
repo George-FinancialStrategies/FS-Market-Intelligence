@@ -57,3 +57,33 @@ def previous_sessions(mic: str | None, end: date, n: int) -> list[date]:
 
 def close_time(mic: str | None) -> time:
     return _CLOSE.get(mic or "", time(17, 0))
+
+
+def last_completed_session(mic: str | None, now_utc, buffer_minutes: int = 45) -> date:
+    """Latest session whose close (plus a buffer for the data to settle) has passed."""
+    from datetime import datetime, timedelta  # local: keep module imports minimal
+
+    local = now_utc.astimezone(timezone(mic or FX_MIC))
+    today = local.date()
+    sess = sessions(mic, today - timedelta(days=15), today)
+    cutoff = datetime.combine(today, close_time(mic)) + timedelta(minutes=buffer_minutes)
+    if sess and sess[-1] == today and local.replace(tzinfo=None) < cutoff:
+        sess = sess[:-1]
+    return sess[-1]
+
+
+def sync_calendar_table(conn, mic: str, start: date, end: date) -> int:
+    """Persist open/closed days for a venue so weekends and holidays are explicit rows."""
+    from datetime import timedelta
+
+    open_days = set(sessions(mic, start, end))
+    rows, d = [], start
+    while d <= end:
+        is_open = d in open_days
+        note = None if is_open else ("weekend" if d.weekday() >= 5 else "holiday")
+        rows.append((mic, d.isoformat(), int(is_open), note))
+        d += timedelta(days=1)
+    conn.executemany(
+        "INSERT INTO exchange_calendar(mic, date, is_open, note) VALUES (?,?,?,?) "
+        "ON CONFLICT(mic, date) DO UPDATE SET is_open=excluded.is_open, note=excluded.note", rows)
+    return len(rows)

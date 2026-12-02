@@ -13,8 +13,8 @@ from app.services.investments import (
 
 
 def row(**kw):
-    base = dict(fs_name="Fisher & Paykel Healthcare", type="SHARE", currency="NZD", ticker="FPH",
-                venue_mic="XNZE", isin="NZFAPE0001S2")
+    base = {"fs_name": "Fisher & Paykel Healthcare", "type": "SHARE", "currency": "NZD",
+            "ticker": "FPH", "venue_mic": "XNZE", "isin": "NZFAPE0001S2"}
     return ImportRow(**{**base, **kw})
 
 

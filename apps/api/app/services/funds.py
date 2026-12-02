@@ -69,8 +69,9 @@ def read_rows(filename: str, content: bytes) -> list[dict[str, object]]:
 def find_fund(conn: sqlite3.Connection, key: str) -> str | None:
     key = key.strip()
     for sql in ("SELECT id FROM investment WHERE id=? AND type='FUND'",
-                "SELECT i.id FROM investment i JOIN identifier d ON d.investment_id=i.id "
-                "WHERE d.value=? AND d.valid_to IS NULL AND d.scheme IN ('TICKER','ISIN') AND i.type='FUND'",
+                ("SELECT i.id FROM investment i JOIN identifier d ON d.investment_id=i.id "
+                 "WHERE d.value=? AND d.valid_to IS NULL AND d.scheme IN ('TICKER','ISIN') "
+                 "AND i.type='FUND'"),
                 "SELECT id FROM investment WHERE lower(fs_name)=lower(?) AND type='FUND'"):
         rows = conn.execute(sql, (key,)).fetchall()
         if len(rows) == 1:

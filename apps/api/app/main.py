@@ -1,0 +1,143 @@
+"""FastAPI application factory. Serves the JSON API (and the built frontend if present)."""
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from datetime import date, timedelta
+from pathlib import Path
+
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi.staticfiles import StaticFiles
+
+from app.api import serializers
+from app.config import REPO_ROOT, Settings, get_settings
+from app.db.connection import open_db
+from app.jobs.scheduler import build_scheduler
+from app.providers.base import MarketDataProvider, ProviderError
+from app.providers.models import BarInterval
+from app.providers.registry import get_provider
+from app.services import bars as bars_svc
+from app.services.audit import get_or_create_user
+from app.services.ingestion import IngestionService
+from app.services.issues import open_issues
+
+
+@dataclass
+class Context:
+    settings: Settings
+    conn: object
+    provider: MarketDataProvider
+    ingestion: IngestionService
+
+
+def create_app(settings: Settings | None = None, provider: MarketDataProvider | None = None,
+               conn=None) -> FastAPI:
+    settings = settings or get_settings()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        c = conn or open_db(settings.db_path)
+        prov = provider or get_provider(settings)
+        ing = IngestionService(c, prov, buffer_minutes=settings.post_close_buffer_minutes)
+        app.state.ctx = Context(settings, c, prov, ing)
+        sched = None
+        if settings.scheduler_enabled:
+            sched = build_scheduler(ing, settings.refresh_interval_minutes)
+            sched.start()
+        yield
+        if sched:
+            sched.shutdown(wait=False)
+
+    app = FastAPI(title="FS Market Intelligence", version="0.1.0", lifespan=lifespan)
+
+    def ctx(request: Request) -> Context:
+        return request.app.state.ctx
+
+    def current_user(request: Request, c: Context = Depends(ctx)) -> int:
+        # Local/office-trusted deployment: identity comes from a header set by the reverse proxy,
+        # falling back to the Windows user running the server. No client data is handled here.
+        name = request.headers.get("x-fs-user") or c.settings.default_user
+        return get_or_create_user(c.conn, name)
+
+    @app.get("/api/health")
+    async def health(c: Context = Depends(ctx)):
+        caps = c.provider.capabilities()
+        return {"status": "ok", "provider": c.provider.name, "licence_class": caps.licence_class.value,
+                "is_fixture": c.provider.name == "fixture"}
+
+    @app.get("/api/investments")
+    async def investments(q: str | None = None, type: str | None = None, approved: bool | None = None,
+                          limit: int = Query(50, le=500), c: Context = Depends(ctx)):
+        sql = [("SELECT i.*, (SELECT value FROM identifier d WHERE d.investment_id=i.id AND "
+                "d.scheme='TICKER' AND d.valid_to IS NULL LIMIT 1) AS ticker "
+                "FROM investment i WHERE i.active=1")]
+        args: list = []
+        if q:
+            sql.append("AND (i.fs_name LIKE ? OR EXISTS (SELECT 1 FROM identifier d WHERE d.investment_id=i.id "
+                       "AND d.valid_to IS NULL AND d.value LIKE ?))")
+            args += [f"%{q}%", f"{q}%"]
+        if type:
+            sql.append("AND i.type=?")
+            args.append(type.upper())
+        if approved is not None:
+            sql.append("AND i.approved_status=?")
+            args.append("approved" if approved else "pending")
+        sql.append("ORDER BY i.fs_name LIMIT ?")
+        args.append(limit)
+        return [dict(r) for r in c.conn.execute(" ".join(sql), args)]
+
+    @app.get("/api/investments/{investment_id}")
+    async def investment(investment_id: str, c: Context = Depends(ctx)):
+        r = c.conn.execute("SELECT * FROM investment WHERE id=?", (investment_id,)).fetchone()
+        if r is None:
+            raise HTTPException(404, "unknown investment")
+        ids = [dict(i) for i in c.conn.execute(
+            "SELECT scheme, provider, value, exchange, valid_from, valid_to, is_primary FROM identifier "
+            "WHERE investment_id=? ORDER BY scheme, valid_from", (investment_id,))]
+        return {**dict(r), "identifiers": ids, "issues": open_issues(c.conn, investment_id)}
+
+    @app.get("/api/investments/{investment_id}/bars")
+    async def bars(investment_id: str, interval: BarInterval = BarInterval.D1,
+                   start: date | None = None, end: date | None = None, refresh: bool = True,
+                   c: Context = Depends(ctx)):
+        try:
+            bars_svc.venue_for(c.conn, investment_id)
+        except LookupError:
+            raise HTTPException(404, "unknown investment") from None
+        end = end or date.today()
+        start = start or end - timedelta(days=365 * 5)
+        fetch = None
+        if refresh:
+            try:
+                fetch = await c.ingestion.ensure_bars(investment_id, start, end)
+            except ProviderError as exc:   # defensive: ensure_bars normally records failures itself
+                raise HTTPException(502, f"provider error: {exc}") from None
+        res = bars_svc.get_bars(c.conn, investment_id, interval, start, end, source=c.provider.name,
+                                now=c.ingestion.clock(), buffer_minutes=c.settings.post_close_buffer_minutes)
+        return serializers.bars_response(res, fetch)
+
+    @app.post("/api/admin/providers/{name}/refresh")
+    async def refresh(name: str, investment_id: str | None = None, c: Context = Depends(ctx),
+                      user: int = Depends(current_user)):
+        if name != c.provider.name:
+            raise HTTPException(404, f"provider {name!r} is not the active provider ({c.provider.name})")
+        if investment_id:
+            results = {investment_id: await c.ingestion.refresh_now(investment_id)}
+            c.ingestion.evaluate_quality(investment_id)
+        else:
+            results = await c.ingestion.refresh_due()
+        return {"provider": name, "results": {k: serializers.ingest_result(v) for k, v in results.items()}}
+
+    @app.get("/api/data-quality/issues")
+    async def issues(investment_id: str | None = None, c: Context = Depends(ctx)):
+        return open_issues(c.conn, investment_id)
+
+    dist = REPO_ROOT / "apps" / "web" / "dist"
+    if dist.exists():   # production: serve the built UI from the same origin
+        app.mount("/", StaticFiles(directory=Path(dist), html=True), name="web")
+    return app
+
+
+def asgi() -> FastAPI:
+    """uvicorn --factory app.main:asgi"""
+    return create_app()
