@@ -2,7 +2,7 @@
 import os
 import subprocess
 import sys
-from datetime import date, timedelta
+from datetime import UTC, date, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -17,6 +17,27 @@ def test_check_coverage_passes_on_fixture_universe():
     p = run("scripts/check_coverage.py")
     assert p.returncode == 0, p.stdout + p.stderr
     assert "0 FAIL of 19" in p.stdout and "FPH" in p.stdout
+
+
+def test_coverage_default_uses_each_venues_last_completed_session():
+    """Regression: an NZ morning must not flag US instruments for a session that has not closed yet."""
+    import asyncio
+    from datetime import datetime
+
+    from app.providers.fixture import FixtureProvider
+    from app.services.coverage import check_instrument, load_universe
+
+    now = datetime(2026, 12, 2, 20, 0, tzinfo=UTC)          # Thu 3 Dec 09:00 in Auckland (NZX not open yet); NYSE Wed 2 Dec not yet closed
+    provider = FixtureProvider(now=now)
+    rows = {r.symbol: r for r in load_universe(ROOT / "config" / "test-universe.csv", "eodhd")}
+
+    async def run():
+        return {s: await check_instrument(provider, rows[s], None, 30, now) for s in ("MSFT", "VOO", "FPH", "CBA")}
+
+    results = asyncio.run(run())
+    assert all(r.status in ("PASS", "WARN") for r in results.values()), {s: r.notes for s, r in results.items()}
+    assert results["MSFT"].last_date.isoformat() == "2026-12-01"      # US: Tuesday's close is the latest completed
+    assert results["FPH"].last_date.isoformat() == "2026-12-02"       # NZ: Thursday has not opened yet, Wednesday closed
 
 
 def test_reconcile_script_flags_a_bad_reference(tmp_path):

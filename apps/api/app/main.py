@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app.analytics.performance import minor_unit
+from app.api import alerts as alerts_api
 from app.api import layouts as layouts_api
 from app.api import serializers
 from app.api import watchlists as watchlists_api
@@ -23,6 +24,7 @@ from app.providers.registry import get_provider
 from app.services import bars as bars_svc
 from app.services import indicators as ind_svc
 from app.services import performance as perf_svc
+from app.services.alerts import AlertService
 from app.services.ingestion import IngestionService
 from app.services.issues import open_issues
 from app.services.links import tradingview_url
@@ -47,10 +49,11 @@ def create_app(settings: Settings | None = None, provider: MarketDataProvider | 
         prov = provider or get_provider(settings)
         ing = IngestionService(c, prov, buffer_minutes=settings.post_close_buffer_minutes)
         indicators = ind_svc.IndicatorService(c, clock=ing.clock, buffer_minutes=settings.post_close_buffer_minutes)
-        app.state.ctx = Context(settings, c, prov, ing, indicators)
+        alerts = AlertService(c, prov.name, clock=ing.clock, buffer_minutes=settings.post_close_buffer_minutes, ingestion=ing)
+        app.state.ctx = Context(settings, c, prov, ing, indicators, alerts)
         sched = None
         if settings.scheduler_enabled:
-            sched = build_scheduler(ing, settings.refresh_interval_minutes)
+            sched = build_scheduler(ing, settings.refresh_interval_minutes, alerts)
             sched.start()
         yield
         if sched:
@@ -59,6 +62,7 @@ def create_app(settings: Settings | None = None, provider: MarketDataProvider | 
     app = FastAPI(title="FS Market Intelligence", version="0.1.0", lifespan=lifespan)
     app.include_router(watchlists_api.router)
     app.include_router(layouts_api.router)
+    app.include_router(alerts_api.router)
 
     @app.get("/api/health")
     async def health(c: Context = Depends(ctx)):

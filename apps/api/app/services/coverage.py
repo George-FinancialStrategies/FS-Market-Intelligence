@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import csv
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 from app.providers.base import MarketDataProvider, ProviderError
@@ -100,8 +100,13 @@ def evaluate(row: UniverseRow, bars, actions, fx_ccy: str | None, series_currenc
     return res
 
 
-async def check_instrument(provider: MarketDataProvider, row: UniverseRow, as_of: date,
-                           n_sessions: int = 30) -> CoverageResult:
+async def check_instrument(provider: MarketDataProvider, row: UniverseRow, as_of: date | None = None,
+                           n_sessions: int = 30, now: datetime | None = None) -> CoverageResult:
+    """`as_of=None` (default) checks each instrument against ITS venue's last completed session, so a
+    New Zealand morning does not flag US stocks whose latest session has not closed yet."""
+    if as_of is None:
+        mic = calendars.FX_MIC if row.type == "FX" else row.venue_mic
+        as_of = calendars.last_completed_session(mic, now or datetime.now(UTC))
     inst = ProviderInstrument(provider.name, row.provider_symbol, row.name, row.type,
                               row.venue_mic, row.currency or None, row.isin)
     try:

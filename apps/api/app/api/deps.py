@@ -8,6 +8,7 @@ from fastapi import Depends, Request
 from app.config import Settings
 from app.providers.base import MarketDataProvider
 from app.services import indicators as ind_svc
+from app.services.alerts import AlertService
 from app.services.audit import get_or_create_user
 from app.services.ingestion import IngestionService
 
@@ -19,6 +20,7 @@ class Context:
     provider: MarketDataProvider
     ingestion: IngestionService
     indicators: ind_svc.IndicatorService
+    alerts: AlertService
 
 
 @dataclass(frozen=True)

@@ -13,7 +13,7 @@ import asyncio
 import json
 import sys
 from dataclasses import asdict
-from datetime import date, timedelta
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,7 +30,8 @@ async def main() -> int:
     ap.add_argument("--universe", type=Path, default=ROOT / "config" / "test-universe.csv")
     ap.add_argument("--provider", help="override FS_PROVIDER")
     ap.add_argument("--sessions", type=int, default=30)
-    ap.add_argument("--as-of", type=date.fromisoformat, default=date.today() - timedelta(days=1))
+    ap.add_argument("--as-of", type=date.fromisoformat, default=None,
+                    help="check every instrument against this date (default: each venue's last completed session)")
     ap.add_argument("--json", action="store_true", help="machine-readable output")
     a = ap.parse_args()
 
@@ -43,7 +44,7 @@ async def main() -> int:
         return 2
     rows = load_universe(a.universe, provider.name)
     caps = provider.capabilities()
-    print(f"Provider: {provider.name}  licence_class={caps.licence_class}  as-of={a.as_of}\n")
+    print(f"Provider: {provider.name}  licence_class={caps.licence_class}  as-of={a.as_of or 'last completed session per venue'}\n")
     results = [await check_instrument(provider, r, a.as_of, a.sessions) for r in rows]
     if a.json:
         print(json.dumps([asdict(r) for r in results], default=str, indent=2))

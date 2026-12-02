@@ -4,12 +4,13 @@ from datetime import UTC, date, datetime
 
 import pytest
 from app.providers.base import AuthError, RateLimited, TransientError
-from app.providers.fixture import FixtureProvider
 from app.providers.models import BarInterval, Flag
 from app.services import bars as bars_svc
 from app.services.ingestion import IngestionService, backoff_seconds, plan_ranges
 from app.services.investments import ImportRow, create_investment, set_provider_mapping
 from app.services.issues import open_issues
+
+from tests.helpers import Spy
 
 
 def utc(y, m, d, h=10, mi=0):
@@ -19,47 +20,6 @@ def utc(y, m, d, h=10, mi=0):
 FRI = utc(2026, 11, 27)      # NZ: Fri 23:00 (after close)
 MON = utc(2026, 11, 30)
 SAT = utc(2026, 11, 28)
-
-
-class Spy:
-    """Wraps FixtureProvider: records get_bars ranges, can inject failures and latency."""
-
-    name = "fixture"
-
-    def __init__(self, now):
-        self.inner = FixtureProvider(now=now)
-        self.bar_calls: list[tuple[date, date]] = []
-        self.fail: list[Exception] = []
-        self.delay = 0.0
-
-    def set_now(self, now):
-        self.inner._now = now
-
-    async def resolve(self, m):
-        return await self.inner.resolve(m)
-
-    async def get_bars(self, inst, interval, start, end):
-        self.bar_calls.append((start, end))
-        if self.delay:
-            await asyncio.sleep(self.delay)
-        if self.fail:
-            raise self.fail.pop(0)
-        return await self.inner.get_bars(inst, interval, start, end)
-
-    async def get_corporate_actions(self, inst, start, end):
-        return await self.inner.get_corporate_actions(inst, start, end)
-
-    async def get_fx(self, base, quote, start, end):
-        return await self.inner.get_fx(base, quote, start, end)
-
-    async def search(self, q):
-        return await self.inner.search(q)
-
-    async def get_quote(self, inst):
-        return await self.inner.get_quote(inst)
-
-    def capabilities(self):
-        return self.inner.capabilities()
 
 
 class Env:

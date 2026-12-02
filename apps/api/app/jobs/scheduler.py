@@ -12,20 +12,31 @@ from datetime import UTC, date, datetime, timedelta
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 from app.services import calendars
+from app.services.alerts import AlertService
 from app.services.ingestion import IngestionService
 
 log = logging.getLogger("fsmi.scheduler")
 
 
-def build_scheduler(ingestion: IngestionService, interval_minutes: int = 15) -> AsyncIOScheduler:
+async def run_cycle(ingestion: IngestionService, alerts: AlertService | None = None) -> dict:
+    """One scheduler tick: refresh whatever is due, then evaluate alert rules on the fresh data."""
+    results = await ingestion.refresh_due()
+    summary = (await alerts.evaluate_all()).as_dict() if alerts is not None else None
+    return {"refreshed": results, "alerts": summary}
+
+
+def build_scheduler(ingestion: IngestionService, interval_minutes: int = 15,
+                    alerts: AlertService | None = None) -> AsyncIOScheduler:
     sched = AsyncIOScheduler(timezone="UTC")
 
     async def refresh() -> None:
         try:
-            results = await ingestion.refresh_due()
+            cycle = await run_cycle(ingestion, alerts)
+            results = cycle["refreshed"]
             fetched = sum(1 for r in results.values() if r.status == "fetched")
             failed = sum(1 for r in results.values() if r.status == "failed")
-            log.info("refresh_due: %d instruments, %d fetched, %d failed", len(results), fetched, failed)
+            log.info("refresh_due: %d instruments, %d fetched, %d failed; alerts: %s", len(results), fetched, failed,
+                     cycle["alerts"])
         except Exception:
             log.exception("refresh_due crashed")
 
