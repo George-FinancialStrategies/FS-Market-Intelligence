@@ -1,7 +1,6 @@
 from datetime import date
 
 import pytest
-
 from app.providers.base import MarketDataProvider, NotFound
 from app.providers.fixture import FixtureProvider
 from app.providers.models import BarInterval, Flag, LicenceClass, ProviderMapping

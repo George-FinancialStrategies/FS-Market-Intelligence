@@ -5,7 +5,6 @@ from pathlib import Path
 
 import httpx
 import pytest
-
 from app.providers.base import AuthError, NotFound, ProviderDisabled, RateLimited, TransientError
 from app.providers.eodhd import EodhdProvider, parse_split
 from app.providers.models import BarInterval, Flag, LicenceClass, ProviderInstrument

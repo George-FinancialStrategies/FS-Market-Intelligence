@@ -4,8 +4,15 @@ from datetime import date, datetime
 from typing import Protocol, runtime_checkable
 
 from .models import (
-    Bar, BarInterval, BarSeries, CorporateAction, FxRate, ProviderCapabilities,
-    ProviderInstrument, ProviderMapping, Quote,
+    Bar,
+    BarInterval,
+    BarSeries,
+    CorporateAction,
+    FxRate,
+    ProviderCapabilities,
+    ProviderInstrument,
+    ProviderMapping,
+    Quote,
 )
 
 
@@ -52,5 +59,13 @@ class MarketDataProvider(Protocol):
     def capabilities(self) -> ProviderCapabilities: ...
 
 
-__all__ = ["MarketDataProvider", "ProviderError", "AuthError", "RateLimited", "TransientError",
-           "NotFound", "ProviderDisabled", "Bar"]
+__all__ = [
+    "AuthError",
+    "Bar",
+    "MarketDataProvider",
+    "NotFound",
+    "ProviderDisabled",
+    "ProviderError",
+    "RateLimited",
+    "TransientError",
+]

@@ -19,7 +19,7 @@ def get_secret(name: str) -> str | None:
         import keyring
 
         return keyring.get_password(SERVICE, name)
-    except Exception:  # keyring backend missing (e.g. Docker): env vars only
+    except Exception:  # noqa: BLE001 - keyring backend missing (e.g. Docker): env vars only
         return None
 
 

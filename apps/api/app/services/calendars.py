@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from datetime import date, time
-from functools import lru_cache
+from functools import cache
 from zoneinfo import ZoneInfo
 
 import exchange_calendars as xc
@@ -19,7 +19,7 @@ _CLOSE = {"XNZE": time(16, 45), "XASX": time(16, 10), "XNYS": time(16, 0), "XNAS
 FX_MIC = "FX"  # FX trades on weekdays; modelled without holidays.
 
 
-@lru_cache(maxsize=None)
+@cache
 def _cal(mic: str):
     return xc.get_calendar(_CAL_ALIASES[mic])
 

@@ -21,7 +21,7 @@ licence_class="unconfirmed" unless FS_EODHD_LICENCE_CLASS says otherwise.
 from __future__ import annotations
 
 import os
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from urllib.parse import quote as urlquote
 
 import httpx
@@ -32,8 +32,18 @@ from app.secrets import get_secret
 
 from .base import AuthError, NotFound, ProviderDisabled, RateLimited, TransientError
 from .models import (
-    Bar, BarInterval, BarSeries, CorporateAction, Flag, FxRate, LicenceClass, Provenance,
-    ProviderCapabilities, ProviderInstrument, ProviderMapping, Quote,
+    Bar,
+    BarInterval,
+    BarSeries,
+    CorporateAction,
+    Flag,
+    FxRate,
+    LicenceClass,
+    Provenance,
+    ProviderCapabilities,
+    ProviderInstrument,
+    ProviderMapping,
+    Quote,
 )
 
 NAME = "eodhd"
@@ -117,7 +127,7 @@ class EodhdProvider:
             raise TransientError("EODHD returned a non-JSON body") from None
 
     def _utcnow(self) -> datetime:
-        return self._now or datetime.now(timezone.utc)
+        return self._now or datetime.now(UTC)
 
     def _prov(self, *, adjusted: bool, delayed: bool = True, flags: tuple[str, ...] = (),
               src_ts: datetime | None = None) -> Provenance:
@@ -151,7 +161,7 @@ class EodhdProvider:
         flags: tuple[str, ...] = ()
         if interval is not BarInterval.D1:  # weekly/monthly are always derived locally from daily
             bars, flags = resample(bars, interval), (Flag.DERIVED,)
-        src_ts = (datetime.combine(bars[-1].date, datetime.min.time(), tzinfo=timezone.utc)
+        src_ts = (datetime.combine(bars[-1].date, datetime.min.time(), tzinfo=UTC)
                   if bars else None)
         return BarSeries(instrument, interval, bars,
                          self._prov(adjusted=True, flags=flags, src_ts=src_ts),
@@ -172,7 +182,7 @@ class EodhdProvider:
 
     async def get_quote(self, instrument: ProviderInstrument) -> Quote:
         r = await self._get(f"/real-time/{instrument.symbol}")
-        ts = datetime.fromtimestamp(int(r["timestamp"]), tz=timezone.utc) if r.get("timestamp") else None
+        ts = datetime.fromtimestamp(int(r["timestamp"]), tz=UTC) if r.get("timestamp") else None
         return Quote(instrument, float(r["close"]), instrument.currency,
                      self._prov(adjusted=False, flags=(Flag.DELAYED,), src_ts=ts),
                      _f(r.get("previousClose")))
@@ -208,4 +218,4 @@ class EodhdProvider:
                    "NZX/ASX/Amsterdam exchange codes unverified; see EXCHANGE_CODES."))
 
 
-__all__ = ["EodhdProvider", "EXCHANGE_CODES", "eodhd_symbol", "parse_split"]
+__all__ = ["EXCHANGE_CODES", "EodhdProvider", "eodhd_symbol", "parse_split"]

@@ -11,7 +11,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import random
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from functools import lru_cache
 
 from app.analytics.resample import resample
@@ -20,8 +20,18 @@ from app.services import calendars
 
 from .base import NotFound
 from .models import (
-    Bar, BarInterval, BarSeries, CorporateAction, Flag, FxRate, LicenceClass, Provenance,
-    ProviderCapabilities, ProviderInstrument, ProviderMapping, Quote,
+    Bar,
+    BarInterval,
+    BarSeries,
+    CorporateAction,
+    Flag,
+    FxRate,
+    LicenceClass,
+    Provenance,
+    ProviderCapabilities,
+    ProviderInstrument,
+    ProviderMapping,
+    Quote,
 )
 
 NAME = "fixture"
@@ -80,7 +90,7 @@ def _generate(symbol: str, mic: str | None, through: date) -> tuple[list[Bar], l
     econ: list[float] = []  # economic (split-continuous) close path
     px = start_px
     for _ in sess:
-        px = max(0.05, px * (1 + rng.gauss(0.0003, vol)))
+        px = max(0.05, px * (1 + rng.gauss(0.00015, vol)))
         econ.append(px)
 
     div_idx: dict[int, float] = {}
@@ -134,7 +144,7 @@ class FixtureProvider:
     name = NAME
 
     def __init__(self, as_of: date | None = None, now: datetime | None = None):
-        self._now = now or datetime.now(timezone.utc)
+        self._now = now or datetime.now(UTC)
         self._as_of = as_of
         self._universe = _load_universe()
 
@@ -183,7 +193,7 @@ class FixtureProvider:
         if interval is not BarInterval.D1:
             sel, flags = resample(sel, interval), (Flag.DERIVED,)
         ts = datetime.combine(through, calendars.close_time(inst.venue_mic),
-                              tzinfo=calendars.timezone(inst.venue_mic or "")).astimezone(timezone.utc)
+                              tzinfo=calendars.timezone(inst.venue_mic or "")).astimezone(UTC)
         return BarSeries(inst, interval, sel, self._prov(adjusted=True, flags=flags, src_ts=ts),
                          currency=inst.currency)
 
