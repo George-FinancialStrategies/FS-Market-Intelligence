@@ -16,11 +16,11 @@ export function WorkspaceToolbar() {
   return (
     <div className="toolbar" role="toolbar" aria-label="Workspace">
       <div className="tabs" role="tablist" aria-label="View">
-        {(["charts", "compare"] as const).map((v) => (
+        {(["charts", "compare", "data"] as const).map((v) => (
           <button key={v} role="tab" aria-selected={state.view === v} className={state.view === v ? "on" : ""}
-            title={v === "charts" ? "Charts (C toggles)" : "Compare performance (C toggles)"}
+            title={v === "charts" ? "Charts (C toggles with Compare)" : v === "compare" ? "Compare performance (C toggles)" : "Import and export, and the import review queue"}
             onClick={() => dispatch({ type: "view", value: v })}>
-            {v === "charts" ? "Charts" : "Compare"}
+            {v === "charts" ? "Charts" : v === "compare" ? "Compare" : "Data"}
           </button>
         ))}
       </div>
@@ -42,11 +42,11 @@ export function WorkspaceToolbar() {
           </button>
         ))}
       </div>}
-      <div className="btns" role="group" aria-label="Range">
+      {state.view !== "data" && <div className="btns" role="group" aria-label="Range">
         {RANGES.map((r) => (
           <button key={r} className={r === state.range ? "on" : ""} onClick={() => dispatch({ type: "range", value: r })}>{r}</button>
         ))}
-      </div>
+      </div>}
       <div className="spacer" />
       {state.view === "charts" && <LayoutMenu />}
     </div>

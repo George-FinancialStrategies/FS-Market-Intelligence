@@ -15,7 +15,7 @@ export interface Links {
   crosshair: boolean;
 }
 
-export type View = "charts" | "compare";
+export type View = "charts" | "compare" | "data";
 export const MAX_COMPARE = 12;
 
 export interface CompareState {
@@ -125,7 +125,7 @@ export function reducer(s: Workspace, a: WorkspaceAction): Workspace {
     case "loadLayout": return applyLayout(s, a.layout);
     case "layoutRef": return { ...s, layoutId: a.id, layoutName: a.name };
     case "view": {
-      const view = a.value === "toggle" ? (s.view === "charts" ? "compare" : "charts") : a.value;
+      const view = a.value === "toggle" ? (s.view === "compare" ? "charts" : "compare") : a.value;
       if (view === s.view) return s;
       // First time in the compare view: start from what the user is already looking at.
       const seed = s.compare.ids.length === 0 && view === "compare"
@@ -200,7 +200,7 @@ export function restore(raw: string | null): Workspace {
     const b = (x: unknown, d: boolean) => (typeof x === "boolean" ? x : d);
     const c = (j.compare ?? {}) as Partial<CompareState>;
     return {
-      view: j.view === "compare" ? "compare" : "charts",
+      view: j.view === "compare" || j.view === "data" ? j.view : "charts",
       compare: {
         ids: Array.isArray(c.ids) ? [...new Set(c.ids.filter((x): x is string => typeof x === "string"))].slice(0, MAX_COMPARE) : [],
         basis: c.basis === "price" ? "price" : "total",

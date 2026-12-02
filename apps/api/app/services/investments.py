@@ -139,7 +139,9 @@ def find_exact(conn: sqlite3.Connection, row: ImportRow) -> str | None:
                AND i.currency=?""", (row.isin.upper(), row.share_class, row.venue_mic, cur)).fetchone()
         if r:
             return r["id"]
-    elif row.ticker:
+    # An ISIN that is not on record yet must not hide an otherwise exact match: a file that adds ISINs to
+    # investments we already hold (same ticker, venue, currency) is the same investment, not a lookalike.
+    if row.ticker:
         r = conn.execute(
             """SELECT i.id FROM investment i JOIN identifier d ON d.investment_id=i.id
                WHERE d.scheme='TICKER' AND d.value=? AND d.valid_to IS NULL

@@ -11,6 +11,7 @@ import { matchShortcut, stepIndex } from "./lib/shortcuts";
 import { selectedId, useUi, useWorkspace } from "./state/workspace";
 
 const CompareView = lazy(() => import("./features/compare/CompareView"));
+const DataView = lazy(() => import("./features/data/DataView"));
 
 export function Toasts() {
   const { toasts } = useUi();
@@ -64,7 +65,9 @@ export function App() {
         <main className="main">
           <WorkspaceToolbar />
           {state.view === "charts" ? <ChartGrid /> : (
-            <Suspense fallback={<div className="card empty">Loading comparison…</div>}><CompareView /></Suspense>
+            <Suspense fallback={<div className="card empty">Loading…</div>}>
+              {state.view === "compare" ? <CompareView /> : <DataView />}
+            </Suspense>
           )}
         </main>
       </div>

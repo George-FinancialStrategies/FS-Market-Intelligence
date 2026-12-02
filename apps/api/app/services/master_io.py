@@ -18,7 +18,7 @@ from dataclasses import asdict, dataclass, field
 
 from app.services.audit import audit
 from app.services.identifiers import valid_isin
-from app.services.investments import ImportRow, import_row, set_provider_mapping
+from app.services.investments import ImportRow, add_identifier, import_row, set_provider_mapping
 from app.services.tabular import read_table, write_csv
 
 TYPES = ("SHARE", "ETF", "FUND", "INDEX", "FX")
@@ -128,6 +128,18 @@ def _apply_updates(conn: sqlite3.Connection, inv_id: str, row: ImportRow, extras
     cur = conn.execute("SELECT * FROM investment WHERE id=?", (inv_id,)).fetchone()
     notes: list[str] = []
     sets: dict[str, object] = {}
+    changed_isin = False
+    if row.isin:
+        have = [r["value"] for r in conn.execute("SELECT value FROM identifier WHERE investment_id=? AND scheme='ISIN' "
+                                                 "AND valid_to IS NULL", (inv_id,))]
+        if not have:
+            add_identifier(conn, inv_id, "ISIN", row.isin)
+            audit(conn, "import_isin", "investment", inv_id, user_id, {"isin": row.isin})
+            notes.append(f"ISIN {row.isin} added")
+            changed_isin = True
+        elif row.isin not in have:
+            raise RowError(f"conflict: this investment is already recorded with ISIN {have[0]}, the file says {row.isin}. "
+                           "Fix one of them; nothing was changed")
     for col in _BLANK_FILL:
         new = getattr(row, col)
         if new and not cur[col]:
@@ -152,7 +164,7 @@ def _apply_updates(conn: sqlite3.Connection, inv_id: str, row: ImportRow, extras
         conn.execute(f"UPDATE investment SET {cols}, updated_at=strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE id=?",
                      (*sets.values(), inv_id))
         audit(conn, "import_update", "investment", inv_id, user_id, {k: v for k, v in sets.items()})
-    return notes, bool(sets)
+    return notes, bool(sets) or changed_isin
 
 
 def import_master(conn: sqlite3.Connection, filename: str, content: bytes, *, user_id: int | None, can_approve: bool,

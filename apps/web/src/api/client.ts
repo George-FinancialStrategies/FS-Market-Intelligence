@@ -1,5 +1,10 @@
 import type {
   AlertCondition,
+  MasterImportReport,
+  ReviewDecision,
+  ReviewQueueResponse,
+  WatchlistImportOptions,
+  WatchlistImportReport,
   AlertEventsResponse,
   AlertPreview,
   AlertRule,
@@ -43,12 +48,13 @@ export function buildQuery(params: Params = {}): string {
   return s ? `?${s}` : "";
 }
 
-async function request<T>(method: string, path: string, params?: Params, body?: unknown, signal?: AbortSignal): Promise<T> {
+async function request<T>(method: string, path: string, params?: Params, body?: unknown, signal?: AbortSignal, form?: FormData): Promise<T> {
   const res = await fetch(`/api${path}${buildQuery(params)}`, {
     method,
     signal,
-    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    // multipart uploads: let the browser set the boundary header itself
+    headers: body === undefined || form ? undefined : { "Content-Type": "application/json" },
+    body: form ?? (body === undefined ? undefined : JSON.stringify(body)),
   });
   if (!res.ok) {
     let detail = res.statusText;
@@ -101,6 +107,25 @@ export const api = {
   evaluateAlerts: () => request<AlertSummary>("POST", "/alerts/evaluate"),
   previewAlert: (investmentId: string, condition: AlertCondition, signal?: AbortSignal) =>
     request<AlertPreview>("POST", "/alerts/preview", undefined, { investment_id: investmentId, condition, bars: 60 }, signal),
+  importMaster: (file: File, dryRun: boolean) => {
+    const f = new FormData();
+    f.append("file", file);
+    f.append("dry_run", String(dryRun));
+    return request<MasterImportReport>("POST", "/investments/import", undefined, undefined, undefined, f);
+  },
+  importWatchlist: (file: File, o: WatchlistImportOptions) => {
+    const f = new FormData();
+    f.append("file", file);
+    if (o.watchlistId != null) f.append("watchlist_id", String(o.watchlistId));
+    if (o.newName) f.append("new_name", o.newName);
+    f.append("mode", o.mode);
+    f.append("dry_run", String(o.dryRun));
+    f.append("split_sections", String(o.splitSections));
+    return request<WatchlistImportReport>("POST", "/watchlists/import", undefined, undefined, undefined, f);
+  },
+  reviewQueue: () => request<ReviewQueueResponse>("GET", "/review-queue"),
+  resolveReview: (id: number, decision: ReviewDecision) =>
+    request<{ id: number; decision: string; investment_id: string | null }>("POST", `/review-queue/${id}/resolve`, undefined, { decision }),
   layouts: () => request<LayoutMeta[]>("GET", "/layouts"),
   layout: (id: number) => request<SavedLayout>("GET", `/layouts/${id}`),
   createLayout: (l: LayoutInput) => request<{ id: number }>("POST", "/layouts", undefined, l),

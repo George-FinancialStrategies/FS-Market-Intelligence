@@ -4,7 +4,7 @@ Last updated: 3 December 2026. Spec: [research.md](research.md). UI reference: `
 
 ## Where we are
 
-Items 1 to 6 of the MVP brief are built, tested and pushed. Branches are stacked in this order, so the tip contains everything:
+All seven numbered items of the MVP brief are built, tested and pushed. Only the README, Dockerfile and docker-compose remain. Branches are stacked in this order, so the tip contains everything:
 
 | Branch | Content |
 |---|---|
@@ -19,16 +19,17 @@ Items 1 to 6 of the MVP brief are built, tested and pushed. Branches are stacked
 | `feat/linked-layouts` | 1/2/4 linked charts, saved layouts |
 | `feat/comparison-view` | comparison view, quality badges, TradingView links |
 | `docs/project-status`, `docs/add-financialdata-net-vendor` | this file; FinancialData.Net added to the vendor shortlist |
-| `feat/alerts` | alert rules, evaluation engine, bell/drawer/dialog UI (tip) |
+| `feat/alerts` | alert rules, evaluation engine, bell/drawer/dialog UI |
+| `feat/csv-import-export` | master and watchlist import/export, TradingView TXT import, review queue, Data tab (tip) |
 
-Tests at last run: 294 pytest, 145 Vitest, 30 Playwright. `main` is untouched: merge branches only after review.
+Tests at last run: 409 pytest, 169 Vitest, 39 Playwright. `main` is untouched: merge branches only after review.
 
 ## Still to do (in order)
 
-1. **Item 7, CSV import/export.** Watchlists, TradingView TXT watchlist import (symbols only), and the investment master. Fuzzy name matches go to the review queue and are never auto-merged (the queue and `resolve_review` already exist).
-2. **README, Dockerfile, docker-compose.** Windows and Docker setup, env vars, running `check_coverage` and `reconcile`, adding a provider, running tests. Docker is not installed on the dev machine, so the Dockerfile is untested.
+1. **README, Dockerfile, docker-compose.** Windows and Docker setup, env vars, running `check_coverage` and `reconcile`, adding a provider, running tests. Docker is not installed on the dev machine, so the Dockerfile is untested.
 
-Later and optional: Windows toast and email alert channels (events are in-app only today); alerts on weekly bars;
+Later and optional: TradingView TXT *export* (import only today); an approve/reject screen for investments (approval currently
+happens through the master import, by approval editors only); Windows toast and email alert channels (events are in-app only today); alerts on weekly bars;
 alerts on managed funds and FX pairs (rejected with a clear message for now).
 
 ## Out of scope (per the brief)
@@ -46,6 +47,9 @@ Open http://127.0.0.1:8000. Tests: `.\.venv\Scripts\python -m pytest -q`, then i
 
 ## Decisions made
 
+- The master export includes everything with `approved_status` and `active` columns plus `map_<provider>` columns, with an
+  approved-only option, so an export can be edited and imported back without loss (George was unsure what it should contain).
+
 - Python 3.13; TA-Lib 0.8.3 when installed, tested pure-NumPy fallback otherwise (matches to ~1e-12).
 - One `investment` row is one tradable listing (instrument + share class + venue + currency); ISIN is shared across listings.
 - Weekly and monthly bars are always derived locally from daily bars.
@@ -56,6 +60,16 @@ Open http://127.0.0.1:8000. Tests: `.\.venv\Scripts\python -m pytest -q`, then i
 - Charts: Lightweight Charts 5.x for OHLCV, ECharts for the comparison view. No TradingView Advanced Charts or widgets (licence).
 
 ## Rules the code relies on (do not break)
+
+- **Imports never guess and never merge.** Fuzzy name matches go to `import_review_queue` for a person to decide. A watchlist import
+  only references investments already in the master (unmatched/ambiguous/wrong-venue symbols are reported, never created or
+  matched to another market). A master row matches on ISIN+venue+currency, else ticker+venue+currency; an ISIN not yet on record is
+  attached to the existing investment, a *different* ISIN is a reported conflict.
+- **Approval is privileged.** Only approval editors (`FS_GROUP_EDITORS`, or everyone when unset) can approve, reject, deactivate or
+  resolve reviews; for others those columns are ignored and the import report says so.
+- **Previews are real.** `dry_run` runs the real import and rolls it back, so a preview is exactly what an import does.
+- **Exports are safe for Excel.** Cells starting with `= + - @` are prefixed with an apostrophe and the apostrophe is removed on
+  import, so exports round-trip. Files: UTF-8 with BOM; 2 MB and 5,000-row limits.
 
 - **Alerts never fire from stale, missing, invalid or gap-spanning data** (unless that rule has `allow_stale`), dedupe by
   rule + bar (`alert_event` unique key), only evaluate bars after the rule was armed, and cap catch-up after downtime.

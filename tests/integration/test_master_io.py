@@ -220,3 +220,43 @@ def test_import_is_audited_with_counts_but_not_on_dry_run(conn):
     imp(conn, HEAD + FPH + "\n", user=uid)
     row = conn.execute("SELECT action, user_id, detail_json FROM audit_log WHERE action='import_master'").fetchone()
     assert row["user_id"] == uid and '"created": 1' in row["detail_json"]
+
+
+class TestAddingIsinsToExistingInvestments:
+    """The common workflow: export the master, fill in ISINs in Excel, import it back."""
+
+    NO_ISIN = "fs_name,type,ticker,venue_mic,currency,isin\nFisher & Paykel Healthcare,SHARE,FPH,XNZE,NZD,\n"
+    WITH_ISIN = "fs_name,type,ticker,venue_mic,currency,isin\nFisher & Paykel Healthcare,SHARE,FPH,XNZE,NZD,NZFAPE0001S2\n"
+
+    def isins(self, conn):
+        return [r[0] for r in conn.execute("SELECT value FROM identifier WHERE scheme='ISIN' AND valid_to IS NULL")]
+
+    def test_an_isin_for_a_known_ticker_attaches_instead_of_going_to_review(self, conn):
+        imp(conn, self.NO_ISIN)
+        r = imp(conn, self.WITH_ISIN)
+        assert r.rows[0].status == "updated" and "ISIN NZFAPE0001S2 added" in r.rows[0].message
+        assert count(conn) == 1 and count(conn, "import_review_queue") == 0
+        assert self.isins(conn) == ["NZFAPE0001S2"]
+
+    def test_importing_the_same_isin_again_is_then_simply_unchanged(self, conn):
+        imp(conn, self.NO_ISIN)
+        imp(conn, self.WITH_ISIN)
+        r = imp(conn, self.WITH_ISIN)
+        assert r.rows[0].status == "matched" and self.isins(conn) == ["NZFAPE0001S2"]
+
+    def test_a_different_isin_than_the_one_on_record_is_a_conflict_and_changes_nothing(self, conn):
+        imp(conn, self.WITH_ISIN)
+        other = self.WITH_ISIN.replace("NZFAPE0001S2", "US0378331005")          # a valid ISIN, but not FPH's
+        r = imp(conn, other)
+        assert r.rows[0].status == "error" and "already recorded with ISIN NZFAPE0001S2" in r.rows[0].message
+        assert self.isins(conn) == ["NZFAPE0001S2"] and count(conn) == 1
+
+    def test_a_dry_run_reports_the_attach_without_doing_it(self, conn):
+        imp(conn, self.NO_ISIN)
+        r = imp(conn, self.WITH_ISIN, dry_run=True)
+        assert r.rows[0].status == "updated" and self.isins(conn) == []
+
+    def test_a_different_venue_with_the_same_isin_is_still_a_separate_listing(self, conn):
+        imp(conn, self.WITH_ISIN)
+        r = imp(conn, "fs_name,type,ticker,venue_mic,currency,isin\nFisher & Paykel Healthcare,SHARE,FPH,XASX,AUD,NZFAPE0001S2\n")
+        assert r.rows[0].status == "created" and count(conn) == 2

@@ -302,3 +302,71 @@ export interface AlertRuleInput {
   allow_stale?: boolean;
   enabled?: boolean;
 }
+
+export type MasterRowStatus = "created" | "matched" | "updated" | "queued" | "error";
+export interface MasterRowResult {
+  line: number;
+  status: MasterRowStatus;
+  name: string;
+  ticker: string;
+  message: string;
+  investment_id: string | null;
+  review_id: number | null;
+}
+export interface MasterImportReport {
+  dry_run: boolean;
+  total: number;
+  created: number;
+  matched: number;
+  updated: number;
+  queued: number;
+  errors: number;
+  can_approve: boolean;
+  rows: MasterRowResult[];
+}
+
+export type WlRowStatus = "added" | "duplicate" | "unmatched" | "ambiguous" | "rejected";
+export interface WlRowResult {
+  line: number;
+  input: string;
+  status: WlRowStatus;
+  reason: string;
+  investment_id: string | null;
+  ticker: string;
+  name: string;
+  section: string | null;
+}
+export interface WatchlistImportReport {
+  dry_run: boolean;
+  format: "tradingview" | "table";
+  mode: "append" | "replace";
+  total: number;
+  added: number;
+  duplicates: number;
+  unmatched: number;
+  ambiguous: number;
+  rejected: number;
+  lists: { name: string; id: number | null; created: boolean; added: number }[];
+  rows: WlRowResult[];
+}
+
+export interface ReviewItem {
+  id: number;
+  source_file: string | null;
+  row_number: number | null;
+  row: { fs_name: string; type: string; currency: string; ticker: string | null; venue_mic: string | null; isin: string | null; share_class: string | null };
+  candidate: { id: string; fs_name: string; type: string; currency: string; venue_mic: string | null; ticker: string | null; isin: string | null; approved_status: string } | null;
+  match_score: number | null;
+  reason: string;
+  status: "open" | "merged" | "created" | "rejected";
+}
+export interface ReviewQueueResponse { can_resolve: boolean; items: ReviewItem[] }
+export type ReviewDecision = "merge" | "create" | "reject";
+
+export interface WatchlistImportOptions {
+  watchlistId?: number | null;
+  newName?: string;
+  mode: "append" | "replace";
+  dryRun: boolean;
+  splitSections: boolean;
+}
