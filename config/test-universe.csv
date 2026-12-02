@@ -1,0 +1,20 @@
+symbol,name,type,venue_mic,currency,isin,eodhd_symbol
+FPH,Fisher & Paykel Healthcare,SHARE,XNZE,NZD,,FPH.NZ
+AIA,Auckland International Airport,SHARE,XNZE,NZD,,AIA.NZ
+MEL,Meridian Energy,SHARE,XNZE,NZD,,MEL.NZ
+CEN,Contact Energy,SHARE,XNZE,NZD,,CEN.NZ
+MFT,Mainfreight,SHARE,XNZE,NZD,,MFT.NZ
+IFT,Infratil,SHARE,XNZE,NZD,,IFT.NZ
+CBA,Commonwealth Bank of Australia,SHARE,XASX,AUD,,CBA.AU
+BHP,BHP Group,SHARE,XASX,AUD,,BHP.AU
+CSL,CSL Limited,SHARE,XASX,AUD,,CSL.AU
+VAS,Vanguard Australian Shares Index ETF,ETF,XASX,AUD,,VAS.AU
+MVW,VanEck Australian Equal Weight ETF,ETF,XASX,AUD,,MVW.AU
+MSFT,Microsoft,SHARE,XNAS,USD,,MSFT.US
+AAPL,Apple,SHARE,XNAS,USD,,AAPL.US
+NVDA,NVIDIA,SHARE,XNAS,USD,,NVDA.US
+VOO,Vanguard S&P 500 ETF,ETF,ARCX,USD,,VOO.US
+VT,Vanguard Total World Stock ETF,ETF,ARCX,USD,,VT.US
+ASML,ASML Holding (Euronext Amsterdam),SHARE,XAMS,EUR,,ASML.AS
+NZDUSD,NZD/USD,FX,,USD,,NZDUSD.FOREX
+NZDAUD,NZD/AUD,FX,,AUD,,NZDAUD.FOREX

@@ -1,0 +1,9 @@
+[app]
+db_path = "data/fsmi.db"
+provider = "fixture"          # fixture | eodhd
+
+[providers.eodhd]
+enabled = false               # licence not confirmed: keep off until RIGHTS_MATRIX.md is filled in
+
+[refresh]
+post_close_buffer_minutes = 45
