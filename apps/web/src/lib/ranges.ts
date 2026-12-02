@@ -25,6 +25,11 @@ export function fetchStart(range: RangeKey, today: string): string {
   return range === "MAX" ? MAX_HISTORY_START : minusDays(today, DAYS["5Y"]);
 }
 
+/** Start date of the comparison window for a range button (the server rebases to 100 at the first common date on/after it). */
+export function rangeStart(range: RangeKey, today: string): string {
+  return range === "MAX" ? MAX_HISTORY_START : minusDays(today, DAYS[range]);
+}
+
 /** Visible window on the time scale for a range button, clamped to the available data. */
 export function visibleWindow(range: RangeKey, firstBar: string, lastBar: string): { from: string; to: string } {
   if (range === "MAX") return { from: firstBar, to: lastBar };

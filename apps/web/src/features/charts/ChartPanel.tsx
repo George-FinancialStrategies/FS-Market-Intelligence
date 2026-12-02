@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { api } from "../../api/client";
 import { QualityBadges } from "../../components/QualityBadges";
+import { TradingViewLink } from "../../components/TradingViewLink";
 import { fmtPrice } from "../../lib/format";
 import { specsFor } from "../../lib/indicators";
 import { fetchStart, todayIso, visibleWindow } from "../../lib/ranges";
@@ -106,7 +107,12 @@ export function ChartPanel({ index }: { index: number }) {
             {info && info.approved_status !== "approved" && <em className="tag">{info.approved_status}</em>}
           </div>
         </div>
-        {id && <div className="btns"><button onClick={addToList} title="Add to the selected watchlist">＋ Watchlist</button></div>}
+        {id && (
+          <div className="btns">
+            <TradingViewLink url={info?.tradingview_url} ticker={ticker} className="tvlink btnlike" />
+            <button onClick={addToList} title="Add to the selected watchlist">＋ Watchlist</button>
+          </div>
+        )}
       </div>
 
       {id && (

@@ -1,5 +1,7 @@
 import type {
   BarsResponse,
+  CompareRequest,
+  CompareResponse,
   Health,
   IndicatorsResponse,
   InvestmentDetail,
@@ -79,6 +81,8 @@ export const api = {
   addItem: (id: number, investmentId: string) =>
     request<{ added: boolean }>("POST", `/watchlists/${id}/items`, undefined, { investment_id: investmentId }),
   removeItem: (id: number, investmentId: string) => request<void>("DELETE", `/watchlists/${id}/items/${investmentId}`),
+  compare: (body: CompareRequest, signal?: AbortSignal) =>
+    request<CompareResponse>("POST", "/compare", undefined, body, signal),
   layouts: () => request<LayoutMeta[]>("GET", "/layouts"),
   layout: (id: number) => request<SavedLayout>("GET", `/layouts/${id}`),
   createLayout: (l: LayoutInput) => request<{ id: number }>("POST", "/layouts", undefined, l),

@@ -26,6 +26,9 @@ Series = dict[date, float]
 
 TRADING_DAYS = 252
 DAYS_PER_YEAR = 365.25
+# Annualise only windows of about a year or more. A "1 year" window built from trading sessions is a few
+# days short of 365.25 (it starts on the first session after the cut-off), so allow for that edge.
+MIN_ANNUALISE_YEARS = 0.95
 MINOR_UNITS = {"GBX": ("GBP", 100.0), "GBp": ("GBP", 100.0), "ZAc": ("ZAR", 100.0)}
 
 
@@ -289,8 +292,8 @@ def risk_row(prices: Series, tr: Series, start: date, end: date, *, sessions: Se
     pr = window_prices[e] / window_prices[b] - 1
     trr = window_tr[e] / window_tr[b] - 1
     yrs = years_between(b, e)
-    ann = annualise(trr, yrs) if yrs >= 1 else None
-    if yrs < 1:
+    ann = annualise(trr, yrs) if yrs >= MIN_ANNUALISE_YEARS else None
+    if yrs < MIN_ANNUALISE_YEARS:
         flags.append("period_under_1y")
     rets = simple_returns(window_tr, sessions)
     excluded = (len(ds) - 1) - len(rets) if sessions is not None else 0

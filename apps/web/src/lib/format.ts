@@ -50,3 +50,9 @@ export function fmtVolume(v: number): string {
   if (v >= 1e3) return `${(v / 1e3).toFixed(1)}K`;
   return String(Math.round(v));
 }
+
+/** Unsigned percentage (volatility, weights). */
+export function fmtPlainPct(v: number | null | undefined, digits = 1): string {
+  if (v === null || v === undefined || Number.isNaN(v)) return "–";
+  return `${(v * 100).toFixed(digits)}%`;
+}

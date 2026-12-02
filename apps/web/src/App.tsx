@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import type { SearchHit } from "./api/types";
 import { CommandPalette } from "./components/CommandPalette";
 import { Header } from "./components/Header";
@@ -7,6 +7,8 @@ import { WorkspaceToolbar } from "./features/layouts/WorkspaceToolbar";
 import { WatchlistPanel } from "./features/watchlists/WatchlistPanel";
 import { matchShortcut, stepIndex } from "./lib/shortcuts";
 import { selectedId, useUi, useWorkspace } from "./state/workspace";
+
+const CompareView = lazy(() => import("./features/compare/CompareView"));
 
 export function Toasts() {
   const { toasts } = useUi();
@@ -29,8 +31,9 @@ export function App() {
       if (a.type === "escape") { if (ui.paletteOpen) ui.setPaletteOpen(false); return; }
       if (ui.paletteOpen) return;
       if (a.type === "timeframe") dispatch({ type: "timeframe", value: a.value });
-      if (a.type === "layout") dispatch({ type: "layout", count: a.count });
-      if (a.type === "step") {
+      if (a.type === "layout" && state.view === "charts") dispatch({ type: "layout", count: a.count });
+      if (a.type === "view") dispatch({ type: "view", value: "toggle" });
+      if (a.type === "step" && state.view === "charts") {
         const ids = ui.listIds.current;
         const current = selectedId(state);
         const next = ids[stepIndex(current ? ids.indexOf(current) : -1, a.delta, ids.length)];
@@ -41,8 +44,10 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [ui, dispatch, state]);
 
-  // The chart panel fetches missing data on demand, so selecting is all that is needed.
-  const onPick = (hit: SearchHit) => dispatch({ type: "select", id: hit.id });
+  // In the compare view the palette adds to the comparison; otherwise it picks the chart symbol.
+  // (The chart panel fetches missing data on demand, so selecting is all that is needed.)
+  const onPick = (hit: SearchHit) =>
+    state.view === "compare" ? dispatch({ type: "compareAdd", ids: [hit.id] }) : dispatch({ type: "select", id: hit.id });
 
   return (
     <div className="app">
@@ -51,7 +56,9 @@ export function App() {
         <aside className="sidebar"><WatchlistPanel /></aside>
         <main className="main">
           <WorkspaceToolbar />
-          <ChartGrid />
+          {state.view === "charts" ? <ChartGrid /> : (
+            <Suspense fallback={<div className="card empty">Loading comparison…</div>}><CompareView /></Suspense>
+          )}
         </main>
       </div>
       <CommandPalette onSelect={onPick} />

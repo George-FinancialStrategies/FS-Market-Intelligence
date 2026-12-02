@@ -1,5 +1,5 @@
 /** Workspace model: panels, linking rules and (de)serialisation of saved layouts. Pure, no React. */
-import type { LayoutCount, LayoutInput, RangeKey, SavedLayout, Timeframe } from "../api/types";
+import type { Basis, CurrencyView, LayoutCount, LayoutInput, RangeKey, SavedLayout, Timeframe } from "../api/types";
 import { DEFAULT_INDICATORS, INDICATOR_PRESETS, toggle } from "../lib/indicators";
 import { RANGES } from "../lib/ranges";
 
@@ -15,7 +15,18 @@ export interface Links {
   crosshair: boolean;
 }
 
+export type View = "charts" | "compare";
+export const MAX_COMPARE = 12;
+
+export interface CompareState {
+  ids: string[];
+  basis: Basis;
+  currency: CurrencyView;
+}
+
 export interface Workspace {
+  view: View;
+  compare: CompareState;
   layoutCount: LayoutCount;
   /** Always 4 entries; only the first `layoutCount` are shown. Hidden ones keep their state. */
   panels: PanelState[];
@@ -38,7 +49,12 @@ export type WorkspaceAction =
   | { type: "range"; value: RangeKey }
   | { type: "watchlist"; id: number | null }
   | { type: "loadLayout"; layout: SavedLayout }
-  | { type: "layoutRef"; id: number | null; name: string | null };
+  | { type: "layoutRef"; id: number | null; name: string | null }
+  | { type: "view"; value: View | "toggle" }
+  | { type: "compareAdd"; ids: string[] }
+  | { type: "compareRemove"; id: string }
+  | { type: "compareSet"; basis?: Basis; currency?: CurrencyView }
+  | { type: "compareClear" };
 
 /** Multi-timeframe by default so a 2- or 4-up layout is useful straight away. */
 export const DEFAULT_TIMEFRAMES: Timeframe[] = ["1d", "1w", "1mo", "1d"];
@@ -49,6 +65,8 @@ export function newPanel(index: number): PanelState {
 }
 
 export const INITIAL: Workspace = {
+  view: "charts",
+  compare: { ids: [], basis: "total", currency: "local" },
   layoutCount: 1,
   panels: Array.from({ length: MAX_PANELS }, (_, i) => newPanel(i)),
   active: 0,
@@ -106,6 +124,24 @@ export function reducer(s: Workspace, a: WorkspaceAction): Workspace {
     case "watchlist": return { ...s, watchlistId: a.id };
     case "loadLayout": return applyLayout(s, a.layout);
     case "layoutRef": return { ...s, layoutId: a.id, layoutName: a.name };
+    case "view": {
+      const view = a.value === "toggle" ? (s.view === "charts" ? "compare" : "charts") : a.value;
+      if (view === s.view) return s;
+      // First time in the compare view: start from what the user is already looking at.
+      const seed = s.compare.ids.length === 0 && view === "compare"
+        ? [...new Set(s.panels.slice(0, s.layoutCount).map((p) => p.investmentId).filter((x): x is string => !!x))]
+        : s.compare.ids;
+      return { ...s, view, compare: { ...s.compare, ids: seed } };
+    }
+    case "compareAdd": {
+      const ids = [...new Set([...s.compare.ids, ...a.ids])].slice(0, MAX_COMPARE);
+      return ids.length === s.compare.ids.length ? s : { ...s, compare: { ...s.compare, ids } };
+    }
+    case "compareRemove":
+      return { ...s, compare: { ...s.compare, ids: s.compare.ids.filter((x) => x !== a.id) } };
+    case "compareSet":
+      return { ...s, compare: { ...s.compare, basis: a.basis ?? s.compare.basis, currency: a.currency ?? s.compare.currency } };
+    case "compareClear": return { ...s, compare: { ...s.compare, ids: [] } };
   }
 }
 
@@ -162,7 +198,14 @@ export function restore(raw: string | null): Workspace {
     });
     const count: LayoutCount = j.layoutCount === 2 || j.layoutCount === 4 ? j.layoutCount : 1;
     const b = (x: unknown, d: boolean) => (typeof x === "boolean" ? x : d);
+    const c = (j.compare ?? {}) as Partial<CompareState>;
     return {
+      view: j.view === "compare" ? "compare" : "charts",
+      compare: {
+        ids: Array.isArray(c.ids) ? [...new Set(c.ids.filter((x): x is string => typeof x === "string"))].slice(0, MAX_COMPARE) : [],
+        basis: c.basis === "price" ? "price" : "total",
+        currency: c.currency === "NZD" ? "NZD" : "local",
+      },
       layoutCount: count,
       panels,
       active: typeof j.active === "number" && j.active >= 0 && j.active < count ? j.active : 0,

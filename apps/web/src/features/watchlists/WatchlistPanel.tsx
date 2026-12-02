@@ -1,18 +1,22 @@
 import { useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { WatchlistItem } from "../../api/types";
-import { fmtPct, fmtPrice, pctClass } from "../../lib/format";
+import { fmtDate, fmtPct, fmtPrice, pctClass } from "../../lib/format";
 import { useAsync } from "../../lib/useAsync";
+import { TradingViewLink } from "../../components/TradingViewLink";
 import { selectedId, useUi, useWorkspace } from "../../state/workspace";
 
 type Mode = "idle" | "creating" | "renaming";
 
 export function freshnessDot(item: WatchlistItem): { cls: string; title: string } {
   const f = item.freshness;
-  if (item.type === "FUND") return { cls: "dot info", title: "Managed fund: staleness follows the fund's own valuation cadence" };
+  const meta = [item.last_date ? `last bar ${fmtDate(item.last_date)}` : null, item.licence_class ? `licence: ${item.licence_class}` : null]
+    .filter(Boolean).join(" · ");
+  const tail = meta ? `\n${meta}` : "";
+  if (item.type === "FUND") return { cls: "dot info", title: `Managed fund: staleness follows the fund's own valuation cadence${tail}` };
   if (!f || f.status === "no_data") return { cls: "dot bad", title: "No data stored yet" };
-  if (f.is_stale) return { cls: "dot bad", title: f.reason ?? "Stale" };
-  return { cls: "dot ok", title: "Up to date" };
+  if (f.is_stale) return { cls: "dot bad", title: `${f.reason ?? "Stale"}${tail}` };
+  return { cls: "dot ok", title: `Up to date${tail}` };
 }
 
 export function WatchlistPanel() {
@@ -105,9 +109,10 @@ export function WatchlistPanel() {
       <ul className="wl-items">
         {items.map((it) => {
           const dot = freshnessDot(it);
-          const selected = it.investment_id === selectedId(state);
+          const inCompare = state.view === "compare";
+          const selected = inCompare ? state.compare.ids.includes(it.investment_id) : it.investment_id === selectedId(state);
           return (
-            <li key={it.investment_id} className={selected ? "sel" : ""} onClick={() => dispatch({ type: "select", id: it.investment_id })}
+            <li key={it.investment_id} className={selected ? "sel" : ""} onClick={() => dispatch(inCompare ? { type: "compareAdd", ids: [it.investment_id] } : { type: "select", id: it.investment_id })}
               data-testid={`wl-row-${it.ticker}`}>
               <span className={dot.cls} title={dot.title} aria-label={dot.title} />
               <span className="id">
@@ -116,6 +121,7 @@ export function WatchlistPanel() {
               </span>
               <span className="px">{fmtPrice(it.last_close)}</span>
               <span className={`chg ${pctClass(it.change_pct)}`}>{fmtPct(it.change_pct)}</span>
+              <TradingViewLink url={it.tradingview_url} ticker={it.ticker} icon className="tvlink row" />
               {meta && (
                 <button className="x" aria-label={`Remove ${it.ticker ?? it.name}`} title="Remove from list"
                   onClick={(e) => { e.stopPropagation(); void run(() => api.removeItem(meta.id, it.investment_id)); }}>×</button>

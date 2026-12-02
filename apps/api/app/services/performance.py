@@ -41,6 +41,8 @@ class SeriesData:
     adjusted_close: pf.Series = field(default_factory=dict)
     periods_per_year: float | None = None
     venue_mic: str | None = None
+    # Sessions that should have a bar but do not (and dates dropped for missing FX). Drawn as breaks.
+    gap_dates: list[date] = field(default_factory=list)
 
 
 def _ticker(conn: sqlite3.Connection, investment_id: str) -> str | None:
@@ -90,7 +92,8 @@ def load_series(conn: sqlite3.Connection, investment_id: str, start: date, end: 
     mic = inv["venue_mic"] if inv["type"] != "FX" else calendars.FX_MIC
     return SeriesData(investment_id, inv["fs_name"], _ticker(conn, investment_id), inv["type"], ccy,
                       prices, dividends, calendars.sessions(mic, start, end), flags, res.provenance,
-                      _freshness_dict(res.freshness), adj_close, venue_mic=inv["venue_mic"])
+                      _freshness_dict(res.freshness), adj_close, venue_mic=inv["venue_mic"],
+                      gap_dates=list(res.gaps))
 
 
 def _load_fund(conn: sqlite3.Connection, inv: sqlite3.Row, start: date, end: date, now: datetime) -> SeriesData:
@@ -166,6 +169,7 @@ def compare(conn: sqlite3.Connection, investment_ids: list[str], start: date, en
             prices, dropped = pf.to_nzd(prices, fx)
             tr, dropped_tr = pf.to_nzd(tr, fx)
             if dropped or dropped_tr:
+                s.gap_dates = sorted(set(s.gap_dates) | set(dropped) | set(dropped_tr))
                 s.flags.append(f"fx_missing:{len(set(dropped) | set(dropped_tr))}")
                 warnings.append(f"{s.name}: {len(set(dropped) | set(dropped_tr))} observation(s) dropped "
                                 f"because no NZD/{s.currency} rate exists for that date")
@@ -199,7 +203,8 @@ def compare(conn: sqlite3.Connection, investment_ids: list[str], start: date, en
     for s, prices, tr in loaded:
         row = pf.risk_row(prices, tr, base_d, end_d, sessions=s.sessions, periods_per_year=s.periods_per_year)
         sid = s.investment_id
-        out_series.append({"investment_id": sid, "name": s.name, "ticker": s.ticker, "values": cols[sid]})
+        out_series.append({"investment_id": sid, "name": s.name, "ticker": s.ticker, "values": cols[sid],
+                           "gap_dates": [d.isoformat() for d in sorted(set(s.gap_dates)) if base_d <= d <= end_d]})
         table.append({"investment_id": sid, "name": s.name, "ticker": s.ticker,
                       "type": s.type, "tradingview_url": tradingview_url(s.ticker, s.venue_mic, s.type),
                       "local_currency": s.currency, "base_date": _iso(row.base_date),

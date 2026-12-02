@@ -15,7 +15,16 @@ export function WorkspaceToolbar() {
   const { state, dispatch } = useWorkspace();
   return (
     <div className="toolbar" role="toolbar" aria-label="Workspace">
-      <div className="btns" role="group" aria-label="Layout">
+      <div className="tabs" role="tablist" aria-label="View">
+        {(["charts", "compare"] as const).map((v) => (
+          <button key={v} role="tab" aria-selected={state.view === v} className={state.view === v ? "on" : ""}
+            title={v === "charts" ? "Charts (C toggles)" : "Compare performance (C toggles)"}
+            onClick={() => dispatch({ type: "view", value: v })}>
+            {v === "charts" ? "Charts" : "Compare"}
+          </button>
+        ))}
+      </div>
+      {state.view === "charts" && <div className="btns" role="group" aria-label="Layout">
         {COUNTS.map((n) => (
           <button key={n} className={state.layoutCount === n ? "on" : ""} aria-pressed={state.layoutCount === n}
             aria-label={`${n} chart${n === 1 ? "" : "s"}`} title={`${n} chart${n === 1 ? "" : "s"} (${n})`}
@@ -23,8 +32,8 @@ export function WorkspaceToolbar() {
             {n}
           </button>
         ))}
-      </div>
-      <div className="btns" role="group" aria-label="Linking">
+      </div>}
+      {state.view === "charts" && <div className="btns" role="group" aria-label="Linking">
         <span className="sub">Link</span>
         {LINKS.map((l) => (
           <button key={l.key} className={state.links[l.key] ? "on" : ""} aria-pressed={state.links[l.key]} title={l.title}
@@ -32,14 +41,14 @@ export function WorkspaceToolbar() {
             {l.label}
           </button>
         ))}
-      </div>
+      </div>}
       <div className="btns" role="group" aria-label="Range">
         {RANGES.map((r) => (
           <button key={r} className={r === state.range ? "on" : ""} onClick={() => dispatch({ type: "range", value: r })}>{r}</button>
         ))}
       </div>
       <div className="spacer" />
-      <LayoutMenu />
+      {state.view === "charts" && <LayoutMenu />}
     </div>
   );
 }

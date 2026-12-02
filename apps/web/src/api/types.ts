@@ -44,6 +44,7 @@ export interface WatchlistItem {
   change_pct: number | null;
   last_date: string | null;
   licence_class: string | null;
+  tradingview_url?: string | null;
   freshness: FreshnessLite | null;
 }
 
@@ -179,3 +180,53 @@ export interface SavedLayout extends LayoutMeta {
 }
 
 export type LayoutInput = Omit<SavedLayout, "id" | "updated_at">;
+
+export type Basis = "total" | "price";
+export type CurrencyView = "local" | "NZD";
+
+export interface CompareRow {
+  investment_id: string;
+  name: string;
+  ticker: string | null;
+  type: SearchHit["type"];
+  tradingview_url: string | null;
+  local_currency: string;
+  base_date: string | null;
+  end_date: string | null;
+  observations: number;
+  price_return: number | null;
+  total_return: number | null;
+  annualised_return: number | null;
+  volatility: number | null;
+  max_drawdown: number | null;
+  drawdown_peak: string | null;
+  drawdown_trough: string | null;
+  flags: string[];
+}
+
+export interface CompareMeta {
+  investment_id: string;
+  type: SearchHit["type"];
+  provenance: (Partial<Provenance> & { source: string; retrieved_at: string; licence_class: string; source_document?: string }) | null;
+  freshness: { status: "fresh" | "stale" | "no_data"; is_stale: boolean; last_bar_date: string | null; lag_sessions: number | null; reason: string | null } | null;
+  fx: string | null;
+}
+
+export interface CompareResponse {
+  currency: CurrencyView;
+  basis: Basis;
+  window: { base_date: string; end_date: string; requested_start: string; requested_end: string };
+  dates: string[];
+  series: { investment_id: string; name: string; ticker: string | null; values: (number | null)[]; gap_dates: string[] }[];
+  table: CompareRow[];
+  meta: CompareMeta[];
+  warnings: string[];
+}
+
+export interface CompareRequest {
+  investment_ids: string[];
+  start: string;
+  end: string;
+  basis: Basis;
+  currency: CurrencyView;
+}

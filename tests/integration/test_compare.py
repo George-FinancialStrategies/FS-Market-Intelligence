@@ -151,10 +151,8 @@ def test_compare_rows_carry_type_and_tradingview_link_and_funds_have_none(env):
     fund = create_investment(env.conn, ImportRow("Harbour NZ Index Shares Fund", "FUND", "NZD", "HNZI"),
                              approved_status="approved")
     fridays = [d for d in (YEAR_AGO + timedelta(days=i) for i in range(366)) if d.weekday() == 4]
-    csv = "fund,valuation_date,nav,source,source_document
-" + "
-".join(
-        f"HNZI,{d},{1 + i * 0.001:.4f},Harbour,units.csv" for i, d in enumerate(fridays))
+    rows_csv = [f"HNZI,{d},{1 + i * 0.001:.4f},Harbour,units.csv" for i, d in enumerate(fridays)]
+    csv = "\n".join(["fund,valuation_date,nav,source,source_document", *rows_csv])
     import_navs(env.conn, "n.csv", csv.encode())
     j = env.post("/api/compare", json={"investment_ids": [env.ids["FPH"], env.ids["VOO"], fund],
                                        "start": YEAR_AGO.isoformat(), "end": TODAY.isoformat()}).json()
@@ -162,3 +160,26 @@ def test_compare_rows_carry_type_and_tradingview_link_and_funds_have_none(env):
     assert rows["FPH"]["tradingview_url"].endswith("NZX%3AFPH") and rows["FPH"]["type"] == "SHARE"
     assert rows["VOO"]["tradingview_url"].endswith("AMEX%3AVOO") and rows["VOO"]["type"] == "ETF"
     assert rows["HNZI"]["tradingview_url"] is None and rows["HNZI"]["type"] == "FUND"
+
+
+def test_series_report_genuine_gaps_but_not_market_holidays(env):
+    post(env, ["FPH", "VOO"])                                       # ingest both (different holiday calendars)
+    dates = [r[0] for r in env.conn.execute(
+        "SELECT timestamp FROM price_observation WHERE investment_id=? ORDER BY timestamp", (env.ids["FPH"],))]
+    mid = dates[len(dates) // 2: len(dates) // 2 + 2]
+    env.conn.execute("DELETE FROM price_observation WHERE investment_id=? AND timestamp IN (?,?)", (env.ids["FPH"], *mid))
+    j = post(env, ["FPH", "VOO"], refresh=False).json()
+    by = {s["investment_id"]: s for s in j["series"]}
+    assert set(by[env.ids["FPH"]]["gap_dates"]) == set(mid)         # a real missing session is listed
+    assert by[env.ids["VOO"]]["gap_dates"] == []                    # NYSE holidays are not gaps
+    assert any(v is None for v in by[env.ids["VOO"]]["values"])      # but the values still have no entry on NZX-only days
+
+
+def test_dates_dropped_for_missing_fx_are_listed_as_gaps(env):
+    post(env, ["CBA"], currency="NZD")                               # ingests CBA and NZD/AUD
+    fx_dates = [r[0] for r in env.conn.execute("SELECT date FROM fx_rate WHERE base='NZD' AND quote='AUD' ORDER BY date")]
+    victim = fx_dates[-40]
+    env.conn.execute("DELETE FROM fx_rate WHERE base='NZD' AND quote='AUD' AND date=?", (victim,))
+    j = post(env, ["CBA"], currency="NZD", refresh=False).json()
+    assert victim in j["series"][0]["gap_dates"]
+    assert any("dropped" in w for w in j["warnings"])
