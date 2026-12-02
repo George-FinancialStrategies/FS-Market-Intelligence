@@ -1,5 +1,8 @@
 import type {
   AlertCondition,
+  FundCadence,
+  FundImportReport,
+  FundsResponse,
   MasterImportReport,
   ReviewDecision,
   ReviewQueueResponse,
@@ -126,6 +129,17 @@ export const api = {
   reviewQueue: () => request<ReviewQueueResponse>("GET", "/review-queue"),
   resolveReview: (id: number, decision: ReviewDecision) =>
     request<{ id: number; decision: string; investment_id: string | null }>("POST", `/review-queue/${id}/resolve`, undefined, { decision }),
+  funds: () => request<FundsResponse>("GET", "/funds"),
+  importFundNavs: (file: File, o: { source: string; document: string; dryRun: boolean }) => {
+    const f = new FormData();
+    f.append("file", file);
+    if (o.source.trim()) f.append("default_source", o.source.trim());
+    if (o.document.trim()) f.append("default_document", o.document.trim());
+    f.append("dry_run", String(o.dryRun));
+    return request<FundImportReport>("POST", "/funds/import", undefined, undefined, undefined, f);
+  },
+  setFundPolicy: (id: string, cadence: FundCadence, staleAfterDays?: number) =>
+    request<{ id: string }>("PUT", `/funds/${id}/policy`, undefined, { expected_cadence: cadence, stale_after_days: staleAfterDays }),
   layouts: () => request<LayoutMeta[]>("GET", "/layouts"),
   layout: (id: number) => request<SavedLayout>("GET", `/layouts/${id}`),
   createLayout: (l: LayoutInput) => request<{ id: number }>("POST", "/layouts", undefined, l),

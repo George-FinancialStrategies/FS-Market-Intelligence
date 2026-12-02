@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { FundNavs } from "./FundNavs";
 import { MasterImport } from "./MasterImport";
 import { ReviewQueue } from "./ReviewQueue";
 import { WatchlistImport } from "./WatchlistImport";
@@ -11,6 +12,7 @@ export default function DataView() {
     <div className="data-view">
       <WatchlistImport />
       <MasterImport onChanged={bump} />
+      <FundNavs />
       <ReviewQueue version={reviewVersion} onChanged={bump} />
     </div>
   );

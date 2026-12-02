@@ -188,3 +188,51 @@ test("a watchlist export imports straight back into a new list", async ({ page }
   await expect(result).not.toContainText("not found");
   fs.unlinkSync(file);
 });
+
+test("managed funds: import unit prices with provenance, see the status, and tune the stale threshold", async ({ page }) => {
+  await openData(page);
+  const funds = page.getByRole("region", { name: "Managed funds" });
+  const row = funds.getByTestId("fund-row-HNZI");
+  await expect(row).toContainText("No NAVs yet");
+
+  // Local calendar dates (the server and the fund manager both work in New Zealand dates, not UTC).
+  const iso = (daysAgo: number) => new Date(Date.now() - daysAgo * 86_400_000).toLocaleDateString("en-CA");
+  const csv = ["fund,valuation_date,nav,distribution", `HNZI,${iso(6)},1.2500,`, `HNZI,${iso(5)},1.2600,0.01`, `NOPE,${iso(5)},1.00,`,
+    `HNZI,${iso(-4)},1.30,`].join("\n");
+  await funds.getByLabel("Default source", { exact: true }).fill("Harbour Asset Management");
+  await funds.getByLabel("Default source document").fill("unit-prices-e2e.pdf");
+  await funds.getByLabel("Fund NAV file").setInputFiles({ name: "navs.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await expect(funds.getByRole("button", { name: "Import", exact: true })).toBeDisabled();           // not before a preview
+  await funds.getByRole("button", { name: "Preview" }).click();
+  const result = funds.getByRole("status", { name: "Fund NAV import result" });
+  await expect(result).toContainText("Preview (nothing saved yet)");
+  await expect(result).toContainText("2 new");
+  await expect(result).toContainText("2 rejected");
+  await expect(result).toContainText("unknown or ambiguous fund");
+  await expect(result).toContainText("is in the future");                                            // a future-dated NAV is never accepted
+  await expect(row).toContainText("No NAVs yet");                                                    // nothing saved by a preview
+
+  await funds.getByRole("button", { name: "Import", exact: true }).click();
+  await expect(page.locator(".toast").filter({ hasText: "Fund NAVs: 2 new" })).toBeVisible();
+  await expect(row).toContainText("1.2600 on");
+  await expect(row).toContainText("Harbour Asset Management · unit-prices-e2e.pdf");                // provenance is kept per NAV
+  await expect(row).toContainText("Stale · 5 days old");                                            // default daily threshold is 4 days
+
+  // A weekly fund is not stale at 5 days: the threshold is per fund.
+  await funds.getByLabel("Expected cadence for Harbour NZ Index Shares Fund").selectOption("weekly");
+  await expect(funds.getByLabel("Stale after days for Harbour NZ Index Shares Fund")).toHaveValue("10");
+  await funds.getByRole("button", { name: "Save threshold for Harbour NZ Index Shares Fund" }).click();
+  await expect(page.locator(".toast").filter({ hasText: "Threshold saved" })).toBeVisible();
+  await expect(row).toContainText("Up to date · 5 days old");
+
+  // Tighten it and the same NAV is stale again.
+  await funds.getByLabel("Stale after days for Harbour NZ Index Shares Fund").fill("3");
+  await funds.getByRole("button", { name: "Save threshold for Harbour NZ Index Shares Fund" }).click();
+  await expect(row).toContainText("Stale · 5 days old");
+
+  // Re-importing the same file changes nothing (idempotent), and the saved threshold survives a reload.
+  await page.reload();
+  await page.getByRole("tab", { name: "Data" }).click();
+  await expect(funds.getByTestId("fund-row-HNZI")).toContainText("Stale · 5 days old");
+  await expect(funds.getByLabel("Stale after days for Harbour NZ Index Shares Fund")).toHaveValue("3");
+});

@@ -12,11 +12,12 @@ from pydantic import BaseModel, Field
 from app.analytics.performance import minor_unit
 from app.api import alerts as alerts_api
 from app.api import data_io as data_io_api
+from app.api import funds as funds_api
 from app.api import layouts as layouts_api
 from app.api import serializers
 from app.api import watchlists as watchlists_api
 from app.api.deps import Context, ctx, current_user
-from app.config import REPO_ROOT, Settings, get_settings
+from app.config import REPO_ROOT, Settings, get_settings, load_env_file
 from app.db.connection import open_db
 from app.jobs.scheduler import build_scheduler
 from app.providers.base import MarketDataProvider, ProviderError
@@ -63,6 +64,7 @@ def create_app(settings: Settings | None = None, provider: MarketDataProvider | 
     app = FastAPI(title="FS Market Intelligence", version="0.1.0", lifespan=lifespan)
     app.include_router(data_io_api.router)          # before the generic /{id} routes: export.csv must not be read as an id
     app.include_router(watchlists_api.router)
+    app.include_router(funds_api.router)
     app.include_router(layouts_api.router)
     app.include_router(alerts_api.router)
 
@@ -218,5 +220,6 @@ def create_app(settings: Settings | None = None, provider: MarketDataProvider | 
 
 
 def asgi() -> FastAPI:
-    """uvicorn --factory app.main:asgi"""
+    """uvicorn --factory app.main:asgi (loads .env first; real environment variables win)."""
+    load_env_file()
     return create_app()

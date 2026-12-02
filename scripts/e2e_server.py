@@ -27,6 +27,7 @@ from app.providers.fixture import FixtureProvider
 from app.services.alerts import AlertService
 from app.services.audit import get_or_create_user
 from app.services.ingestion import IngestionService
+from app.services.investments import ImportRow, create_investment
 from app.services.seed import seed_universe
 
 
@@ -62,6 +63,8 @@ def main() -> None:
     settings = Settings(db_path=tmp / "e2e.db", provider="fixture", scheduler_enabled=False, default_user="e2e")
     conn = open_db(settings.db_path)
     seed_universe(conn)
+    # A managed fund with no NAVs yet, so the browser tests can import unit prices for it.
+    create_investment(conn, ImportRow("Harbour NZ Index Shares Fund", "FUND", "NZD", "HNZI", manager="Harbour"), approved_status="approved")
     seed_fired_alert(conn)
     provider = FixtureProvider()
     # Warm the cache the way the scheduler does at startup, so watchlists show prices and freshness.

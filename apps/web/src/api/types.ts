@@ -370,3 +370,38 @@ export interface WatchlistImportOptions {
   dryRun: boolean;
   splitSections: boolean;
 }
+
+export type FundCadence = "daily" | "weekly" | "monthly" | "quarterly";
+export interface FundFreshness {
+  status: "fresh" | "stale" | "no_data";
+  last_valuation_date: string | null;
+  age_days: number | null;
+  stale_after_days: number;
+  cadence: FundCadence;
+  is_stale: boolean;
+}
+export interface FundRow {
+  id: string;
+  ticker: string | null;
+  name: string;
+  currency: string;
+  manager: string | null;
+  approved_status: string;
+  nav_count: number;
+  last: { valuation_date: string; nav: number; source: string; source_document: string } | null;
+  freshness: FundFreshness;
+  policy_is_explicit: boolean;
+}
+export interface FundsResponse {
+  can_edit: boolean;
+  default_stale_days: Record<FundCadence, number>;
+  funds: FundRow[];
+}
+export interface FundImportReport {
+  dry_run: boolean;
+  total: number;
+  inserted: number;
+  updated: number;
+  unchanged: number;
+  rejected: { line: number; reason: string }[];
+}

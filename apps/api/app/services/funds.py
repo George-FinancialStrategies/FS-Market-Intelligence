@@ -13,16 +13,13 @@ Columns (header names are case-insensitive):
 """
 from __future__ import annotations
 
-import csv
-import io
 import re
 import sqlite3
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from pathlib import Path
 
-from app.db.connection import transaction
 from app.services.audit import audit
+from app.services.tabular import read_table
 
 CADENCE_STALE_DAYS = {"daily": 4, "weekly": 10, "monthly": 40, "quarterly": 100}
 _NZ_DATE = re.compile(r"^(\d{1,2})/(\d{1,2})/(\d{4})$")
@@ -34,10 +31,21 @@ class ImportReport:
     updated: int = 0
     unchanged: int = 0
     rejected: list[tuple[int, str]] = field(default_factory=list)   # (row number, reason)
+    dry_run: bool = False
+    total: int = 0
 
     @property
     def ok(self) -> bool:
         return not self.rejected
+
+    def as_dict(self) -> dict:
+        return {"dry_run": self.dry_run, "total": self.total, "inserted": self.inserted, "updated": self.updated,
+                "unchanged": self.unchanged, "rejected": [{"line": n, "reason": r} for n, r in self.rejected]}
+
+
+ALIASES = {"unit price": "nav", "price": "nav", "unit_price": "nav", "date": "valuation_date", "valuation date": "valuation_date",
+           "symbol": "fund", "ticker": "fund", "isin": "fund", "name": "fund", "fund name": "fund",
+           "source document": "source_document", "document": "source_document", "dist": "distribution"}
 
 
 def parse_date(v) -> date:
@@ -49,21 +57,6 @@ def parse_date(v) -> date:
     if m := _NZ_DATE.match(s):
         return date(int(m[3]), int(m[2]), int(m[1]))
     return date.fromisoformat(s)
-
-
-def read_rows(filename: str, content: bytes) -> list[dict[str, object]]:
-    suffix = Path(filename).suffix.lower()
-    if suffix in (".xlsx", ".xlsm"):
-        from openpyxl import load_workbook
-        ws = load_workbook(io.BytesIO(content), read_only=True, data_only=True).worksheets[0]
-        it = ws.iter_rows(values_only=True)
-        head = [str(h).strip().lower() if h is not None else "" for h in next(it, [])]
-        return [dict(zip(head, r, strict=False)) for r in it if any(c is not None for c in r)]
-    if suffix in (".csv", ".txt"):
-        text = content.decode("utf-8-sig")
-        return [{(k or "").strip().lower(): v for k, v in r.items()}
-                for r in csv.DictReader(io.StringIO(text))]
-    raise ValueError("unsupported file type: use .csv or .xlsx")
 
 
 def find_fund(conn: sqlite3.Connection, key: str) -> str | None:
@@ -96,45 +89,54 @@ def set_fund_policy(conn: sqlite3.Connection, investment_id: str, cadence: str =
 
 def import_navs(conn: sqlite3.Connection, filename: str, content: bytes, *, user_id: int | None = None,
                 default_source: str | None = None, default_document: str | None = None,
-                today: date | None = None) -> ImportReport:
-    """All-or-nothing per valid row; bad rows are reported, never silently dropped."""
-    today = today or date.today()
-    rep = ImportReport()
-    seen: dict[tuple[str, str, str], float] = {}
-    with transaction(conn):
-        for n, r in enumerate(read_rows(filename, content), start=2):   # row 1 = header
-            def bad(reason: str, n: int = n) -> None:
-                rep.rejected.append((n, reason))
+                today: date | None = None, dry_run: bool = False) -> ImportReport:
+    """Every good row is saved and every bad row is reported with its line number; none is silently dropped.
 
-            fund_key = str(r.get("fund") or "").strip()
-            source = str(r.get("source") or default_source or "").strip()
-            doc = str(r.get("source_document") or default_document or "").strip()
+    `dry_run` runs the real logic inside a transaction and rolls it back, so a preview is exactly what an import
+    would do.
+    """
+    today = today or date.today()
+    _, table = read_table(filename, content, ALIASES)
+    rep = ImportReport(dry_run=dry_run, total=len(table))
+    seen: dict[tuple[str, str, str], float] = {}
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        for n, r in table:
+            fund_key = (r.get("fund") or "").strip()
+            source = (r.get("source") or default_source or "").strip()
+            doc = (r.get("source_document") or default_document or "").strip()
             if not fund_key:
-                bad("missing fund"); continue
+                rep.rejected.append((n, "missing fund"))
+                continue
             if not source or not doc:
-                bad("provenance required: source and source_document"); continue
+                rep.rejected.append((n, "provenance required: source and source_document"))
+                continue
             try:
                 vdate = parse_date(r.get("valuation_date"))
             except (ValueError, TypeError):
-                bad(f"unreadable valuation_date {r.get('valuation_date')!r}"); continue
+                rep.rejected.append((n, f"unreadable valuation_date {r.get('valuation_date')!r}"))
+                continue
             if vdate > today:
-                bad(f"valuation_date {vdate} is in the future"); continue
+                rep.rejected.append((n, f"valuation_date {vdate} is in the future"))
+                continue
             try:
                 nav = float(r.get("nav"))
                 dist_raw = r.get("distribution")
                 dist = None if dist_raw in (None, "") else float(dist_raw)
             except (ValueError, TypeError):
-                bad("nav/distribution is not a number"); continue
+                rep.rejected.append((n, "nav/distribution is not a number"))
+                continue
             if nav <= 0 or (dist is not None and dist < 0):
-                bad("nav must be > 0 and distribution >= 0"); continue
+                rep.rejected.append((n, "nav must be > 0 and distribution >= 0"))
+                continue
             inv = find_fund(conn, fund_key)
             if inv is None:
-                bad(f"unknown or ambiguous fund {fund_key!r} (add it to the investment master first)")
+                rep.rejected.append((n, f"unknown or ambiguous fund {fund_key!r} (add it to the investment master first)"))
                 continue
             key = (inv, vdate.isoformat(), source)
             if key in seen:
                 if seen[key] != nav:
-                    bad("conflicting duplicate row for the same fund, date and source")
+                    rep.rejected.append((n, "conflicting duplicate row for the same fund, date and source"))
                 continue
             seen[key] = nav
             old = conn.execute("SELECT nav FROM fund_nav WHERE investment_id=? AND valuation_date=? "
@@ -151,14 +153,42 @@ def import_navs(conn: sqlite3.Connection, filename: str, content: bytes, *, user
                 (inv, vdate.isoformat(), nav, dist, source, doc, user_id))
             if old:
                 rep.updated += 1
-                audit(conn, "nav_revised", "fund_nav", f"{inv}:{vdate}", user_id,
-                      {"old": old["nav"], "new": nav, "source": source})
+                audit(conn, "nav_revised", "fund_nav", f"{inv}:{vdate}", user_id, {"old": old["nav"], "new": nav, "source": source})
             else:
                 rep.inserted += 1
-        audit(conn, "import_fund_nav", "fund_nav", filename, user_id,
-              {"inserted": rep.inserted, "updated": rep.updated, "unchanged": rep.unchanged,
-               "rejected": len(rep.rejected)})
+        if not dry_run:
+            audit(conn, "import_fund_nav", "fund_nav", filename, user_id,
+                  {"inserted": rep.inserted, "updated": rep.updated, "unchanged": rep.unchanged, "rejected": len(rep.rejected)})
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+    conn.execute("ROLLBACK" if dry_run else "COMMIT")
     return rep
+
+
+def list_funds(conn: sqlite3.Connection, today: date | None = None) -> list[dict]:
+    """Every active managed fund with its latest valuation, freshness and stale threshold."""
+    out = []
+    for f in conn.execute(
+            """SELECT i.id, i.fs_name, i.currency, i.manager, i.approved_status,
+                      (SELECT value FROM identifier d WHERE d.investment_id=i.id AND d.scheme='TICKER' AND d.valid_to IS NULL LIMIT 1) AS ticker
+               FROM investment i WHERE i.type='FUND' AND i.active=1 ORDER BY lower(i.fs_name)"""):
+        last = conn.execute("SELECT valuation_date, nav, source, source_document FROM fund_nav WHERE investment_id=? AND quality_status='ok' "
+                            "ORDER BY valuation_date DESC, imported_at DESC LIMIT 1", (f["id"],)).fetchone()
+        n = conn.execute("SELECT COUNT(*) FROM fund_nav WHERE investment_id=?", (f["id"],)).fetchone()[0]
+        explicit = conn.execute("SELECT 1 FROM fund_policy WHERE investment_id=?", (f["id"],)).fetchone() is not None
+        fr = fund_freshness(conn, f["id"], today)
+        out.append({"id": f["id"], "ticker": f["ticker"], "name": f["fs_name"], "currency": f["currency"], "manager": f["manager"],
+                    "approved_status": f["approved_status"], "nav_count": n,
+                    "last": dict(last) if last else None, "freshness": fr, "policy_is_explicit": explicit})
+    return out
+
+
+def nav_history(conn: sqlite3.Connection, investment_id: str, limit: int = 250) -> list[dict]:
+    rows = conn.execute(
+        "SELECT valuation_date, nav, distribution, source, source_document, quality_status, imported_at FROM fund_nav "
+        "WHERE investment_id=? ORDER BY valuation_date DESC, imported_at DESC LIMIT ?", (investment_id, limit)).fetchall()
+    return [dict(r) for r in rows]
 
 
 def fund_freshness(conn: sqlite3.Connection, investment_id: str, today: date | None = None) -> dict:
