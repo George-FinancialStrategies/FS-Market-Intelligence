@@ -1,0 +1,55 @@
+# FS Market Intelligence: Docker alternative to the Windows setup.
+#
+#   docker compose up --build -d          # then open http://127.0.0.1:8000
+#   docker compose logs -f fsmi
+#   docker compose down                   # data stays in the named volume
+#
+# NOTE: not run on the development machine (Docker is not installed there). See "Docker" in README.md.
+# Values below come from your shell or a .env file next to this file (copy .env.example). Defaults are the safe
+# demo configuration: generated fixture data, real data provider OFF.
+
+services:
+  fsmi:
+    build: .
+    image: fs-market-intelligence:local
+    container_name: fsmi
+    restart: unless-stopped
+    # Published on this computer only. The app has NO sign-in: do not widen this to 0.0.0.0 or a network
+    # address unless a reverse proxy in front of it authenticates people (see README, "Security").
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      FS_DB_PATH: /data/fsmi.db
+      FS_PROVIDER: ${FS_PROVIDER:-fixture}
+      FS_EODHD_ENABLED: ${FS_EODHD_ENABLED:-false}
+      FS_EODHD_LICENCE_CLASS: ${FS_EODHD_LICENCE_CLASS:-unconfirmed}
+      FS_EODHD_API_KEY: ${FS_EODHD_API_KEY:-}
+      # To keep the key out of the environment, use a Docker secret instead (uncomment here and under "secrets:"):
+      # FS_EODHD_API_KEY_FILE: /run/secrets/eodhd_api_key
+      FS_DEFAULT_USER: ${FS_DEFAULT_USER:-fsmi}
+      FS_GROUP_EDITORS: ${FS_GROUP_EDITORS:-}
+      FS_SCHEDULER: ${FS_SCHEDULER:-true}
+      FS_REFRESH_INTERVAL_MIN: ${FS_REFRESH_INTERVAL_MIN:-15}
+      FS_POST_CLOSE_BUFFER_MIN: ${FS_POST_CLOSE_BUFFER_MIN:-45}
+      TZ: ${TZ:-Pacific/Auckland}
+    volumes:
+      - fsmi-data:/data
+    # secrets:
+    #   - eodhd_api_key
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4).status == 200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  fsmi-data:
+
+# secrets:
+#   eodhd_api_key:
+#     file: ./secrets/eodhd_api_key.txt     # a file containing only the key; keep ./secrets out of git

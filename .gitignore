@@ -14,3 +14,6 @@ data/*.db-shm
 !.env.example
 playwright-report/
 test-results/
+
+# local database backups
+backups/

@@ -4,7 +4,7 @@ Last updated: 3 December 2026. Spec: [research.md](research.md). UI reference: `
 
 ## Where we are
 
-All seven numbered items of the MVP brief are built, tested and pushed. Only the README, Dockerfile and docker-compose remain. Branches are stacked in this order, so the tip contains everything:
+All seven numbered items of the MVP brief are built and tested, plus the README, Dockerfile, docker-compose, managed-fund NAV import API/UI and a backup script. Branches are stacked in this order, so the tip contains everything:
 
 | Branch | Content |
 |---|---|
@@ -20,13 +20,14 @@ All seven numbered items of the MVP brief are built, tested and pushed. Only the
 | `feat/comparison-view` | comparison view, quality badges, TradingView links |
 | `docs/project-status`, `docs/add-financialdata-net-vendor` | this file; FinancialData.Net added to the vendor shortlist |
 | `feat/alerts` | alert rules, evaluation engine, bell/drawer/dialog UI |
-| `feat/csv-import-export` | master and watchlist import/export, TradingView TXT import, review queue, Data tab (tip) |
+| `feat/csv-import-export` | master and watchlist import/export, TradingView TXT import, review queue, Data tab |
+| `docs/readme-and-setup` | README, Dockerfile, docker-compose, `start.ps1`, `.env` loader, `_FILE` secrets, fund NAV API and UI, `backup_db.py` (tip) |
 
-Tests at last run: 409 pytest, 169 Vitest, 39 Playwright. `main` is untouched: merge branches only after review.
+Tests: see the final run reported with the last commit (previously 409 pytest, 169 Vitest, 39 Playwright, before the fund/backup/config work). `main` is untouched: merge branches only after review.
 
 ## Still to do (in order)
 
-1. **README, Dockerfile, docker-compose.** Windows and Docker setup, env vars, running `check_coverage` and `reconcile`, adding a provider, running tests. Docker is not installed on the dev machine, so the Dockerfile is untested.
+1. **Build and run the Docker image once** and tick the checklist in the README. Docker is not installed on the dev machine, so the Dockerfile and compose file are untested.
 
 Later and optional: TradingView TXT *export* (import only today); an approve/reject screen for investments (approval currently
 happens through the master import, by approval editors only); Windows toast and email alert channels (events are in-app only today); alerts on weekly bars;
@@ -90,6 +91,8 @@ Open http://127.0.0.1:8000. Tests: `.\.venv\Scripts\python -m pytest -q`, then i
 - `check_coverage` now checks each venue against its own last completed session. It previously assumed "yesterday" on the
   local clock, which falsely failed US instruments in a New Zealand morning.
 
+- **Docker is untested.** `Dockerfile` and `docker-compose.yml` were written but never built (no Docker on the dev machine). `start.ps1 -Demo` is tested.
+- Fund NAV import was previously only a Python service; it now has an API (`/api/funds`), a card in the Data tab and a script-free upload path. `config/defaults.example.toml` was removed because nothing read it; settings are environment variables and `.env`.
 - **EODHD is unverified live.** No API key was available. The adapter follows the official docs and is tested against a hand-built, labelled docs-derived fixture. The exchange codes for NZX (`NZ`), ASX (`AU`) and Amsterdam (`AS`) and the `NZDUSD.FOREX` form were not confirmed in the docs. Run `check_coverage.py` with a key to confirm. The commercial licence page was not read.
 - **FinancialData.Net** (found 3 Dec 2026 via its MIT-licensed SDK) is on the vendor shortlist. Its SDK lists
   no NZX/ASX coverage, so no adapter is planned until the vendor confirms coverage and business-use rights. Do
