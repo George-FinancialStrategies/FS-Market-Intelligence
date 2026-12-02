@@ -74,6 +74,15 @@ def split_adjust(closes: Series, dividends: Series, splits: Iterable[tuple[date,
     split-adjusted closes) the split is NOT applied again and a flag is raised, because applying it
     twice would silently destroy the return series.
     """
+    applied, flags = applied_splits(closes, splits)
+    prices = {d: v / split_factor(d, applied) for d, v in closes.items()}
+    divs = {d: v / split_factor(d, applied) for d, v in dividends.items()}
+    return AdjustedSeries(prices, divs, flags)
+
+
+def applied_splits(closes: Series, splits: Iterable[tuple[date, float]]
+                   ) -> tuple[list[tuple[date, float]], list[str]]:
+    """Splits that really need applying to `closes`, plus flags for ones the data already reflects."""
     flags: list[str] = []
     dates = sorted(closes)
     applied: list[tuple[date, float]] = []
@@ -88,17 +97,16 @@ def split_adjust(closes: Series, dividends: Series, splits: Iterable[tuple[date,
                 flags.append(f"split_already_applied:{ex.isoformat()}")
                 continue
         applied.append((ex, ratio))
+    return applied, flags
 
-    def factor(d: date) -> float:
-        f = 1.0
-        for ex, ratio in applied:
-            if d < ex:
-                f *= ratio
-        return f
 
-    prices = {d: v / factor(d) for d, v in closes.items()}
-    divs = {d: v / factor(d) for d, v in dividends.items()}
-    return AdjustedSeries(prices, divs, flags)
+def split_factor(d: date, applied: Iterable[tuple[date, float]]) -> float:
+    """Divide a pre-split price by this (multiply a pre-split volume by it)."""
+    f = 1.0
+    for ex, ratio in applied:
+        if d < ex:
+            f *= ratio
+    return f
 
 
 def total_return_index(prices: Series, dividends: Series | None = None, base: float = 100.0) -> Series:

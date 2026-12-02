@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "note": "Hand-derived indicator vectors (TA-Lib conventions: EMA seeded by SMA, Wilder RSI/ATR, population stdev for Bollinger). null = warm-up. Do not regenerate expected values from the implementation.",
+  "cases": [
+    {"id": "sma_3", "fn": "sma", "args": {"x": [1, 2, 3, 4, 5], "n": 3},
+     "expect": [null, null, 2, 3, 4]},
+
+    {"id": "ema_3_seeded_by_sma", "fn": "ema",
+     "note": "seed = (1+2+3)/3 = 2 at index 2; alpha = 0.5: 4*.5+2*.5 = 3, then 5*.5+3*.5 = 4",
+     "args": {"x": [1, 2, 3, 4, 5], "n": 3}, "expect": [null, null, 2, 3, 4]},
+
+    {"id": "rsi_2_wilder", "fn": "rsi",
+     "note": "changes +1,+1,-1,+1. seed avg gain 1, avg loss 0 -> 100. next: gain .5 loss .5 -> 50. next: gain .75 loss .25 -> 75",
+     "args": {"x": [10, 11, 12, 11, 12], "n": 2}, "expect": [null, null, 100, 50, 75]},
+
+    {"id": "rsi_constant_series_is_neutral_50", "fn": "rsi",
+     "note": "no gains and no losses: neutral 50 (TA-Lib 0.8; older releases returned 0)",
+     "args": {"x": [5, 5, 5, 5, 5], "n": 2}, "expect": [null, null, 50, 50, 50]},
+
+    {"id": "rsi_only_gains_is_100", "fn": "rsi",
+     "args": {"x": [1, 2, 3, 4, 5, 6], "n": 3}, "expect": [null, null, null, 100, 100, 100]},
+
+    {"id": "bbands_3_2", "fn": "bbands",
+     "note": "window 1,2,3: mean 2, population sd sqrt(2/3)=0.81649658; bands = mean +/- 2*sd",
+     "args": {"x": [1, 2, 3, 4, 5], "n": 3, "k": 2},
+     "expect": {"upper": [null, null, 3.63299316, 4.63299316, 5.63299316],
+                "middle": [null, null, 2, 3, 4],
+                "lower": [null, null, 0.36700684, 1.36700684, 2.36700684]}, "tol": 1e-7},
+
+    {"id": "atr_2_wilder", "fn": "atr",
+     "note": "TR1=max(2,2.5,.5)=2.5, TR2=max(2,2,0)=2 -> seed 2.25; TR3=2 -> (2.25*1+2)/2 = 2.125",
+     "args": {"high": [10, 12, 13, 14], "low": [9, 10, 11, 12], "close": [9.5, 11, 12, 13], "n": 2},
+     "expect": [null, null, 2.25, 2.125]},
+
+    {"id": "macd_constant_series_is_zero_and_starts_at_slow_plus_signal_minus_2", "fn": "macd_const",
+     "note": "all three MACD outputs are NaN until index 26+9-2 = 33 and exactly 0 for a constant price",
+     "args": {"value": 50, "length": 60, "fast": 12, "slow": 26, "signal": 9},
+     "expect": {"first_valid": 33, "all_zero_after": true}}
+  ]
+}

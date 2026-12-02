@@ -19,6 +19,7 @@ from app.providers.base import MarketDataProvider, ProviderError
 from app.providers.models import BarInterval
 from app.providers.registry import get_provider
 from app.services import bars as bars_svc
+from app.services import indicators as ind_svc
 from app.services import performance as perf_svc
 from app.services.audit import get_or_create_user
 from app.services.ingestion import IngestionService
@@ -40,6 +41,7 @@ class Context:
     conn: object
     provider: MarketDataProvider
     ingestion: IngestionService
+    indicators: ind_svc.IndicatorService
 
 
 def create_app(settings: Settings | None = None, provider: MarketDataProvider | None = None,
@@ -51,7 +53,8 @@ def create_app(settings: Settings | None = None, provider: MarketDataProvider | 
         c = conn or open_db(settings.db_path)
         prov = provider or get_provider(settings)
         ing = IngestionService(c, prov, buffer_minutes=settings.post_close_buffer_minutes)
-        app.state.ctx = Context(settings, c, prov, ing)
+        indicators = ind_svc.IndicatorService(c, clock=ing.clock, buffer_minutes=settings.post_close_buffer_minutes)
+        app.state.ctx = Context(settings, c, prov, ing, indicators)
         sched = None
         if settings.scheduler_enabled:
             sched = build_scheduler(ing, settings.refresh_interval_minutes)
@@ -127,6 +130,24 @@ def create_app(settings: Settings | None = None, provider: MarketDataProvider | 
         res = bars_svc.get_bars(c.conn, investment_id, interval, start, end, source=c.provider.name,
                                 now=c.ingestion.clock(), buffer_minutes=c.settings.post_close_buffer_minutes)
         return serializers.bars_response(res, fetch)
+
+    @app.get("/api/investments/{investment_id}/indicators")
+    async def indicators(investment_id: str, ind: list[str] = Query(default=[]),
+                         interval: BarInterval = BarInterval.D1, start: date | None = None,
+                         end: date | None = None, refresh: bool = True, c: Context = Depends(ctx)):
+        """Server-side indicators, e.g. ?ind=sma:50&ind=rsi:14&ind=macd:12,26,9&ind=bbands:20,2"""
+        try:
+            specs = [ind_svc.parse_spec(t) for t in (ind or ["sma:20", "rsi:14", "macd"])]
+            if len({s.key for s in specs}) != len(specs):
+                raise ind_svc.IndicatorSpecError("duplicate indicator in request")
+            bars_svc.venue_for(c.conn, investment_id)
+        except ind_svc.IndicatorSpecError as exc:
+            raise HTTPException(422, str(exc)) from None
+        except LookupError:
+            raise HTTPException(404, "unknown investment") from None
+        if refresh:
+            await c.ingestion.ensure_bars(investment_id, date.today() - timedelta(days=365 * 5), date.today())
+        return c.indicators.compute(investment_id, interval, specs, c.provider.name, start, end)
 
     async def _prepare(c: Context, ids: list[str], start: date, end: date, currency: str, refresh: bool):
         """Fetch any missing data (and FX for NZD views) before calculating."""

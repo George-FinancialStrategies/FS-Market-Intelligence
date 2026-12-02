@@ -122,7 +122,7 @@ def _generate(symbol: str, mic: str | None, through: date) -> tuple[list[Bar], l
     for i, d in enumerate(sess):
         sr = raw_factor(i)
         c = econ[i] * sr
-        prev = econ[i - 1] * raw_factor(i - 1) if i else c
+        prev = econ[i - 1] * sr if i else c     # previous close restated on today's share basis
         o = prev * (1 + rng.gauss(0, vol / 3))
         h = max(o, c) * (1 + abs(rng.gauss(0, vol / 3)))
         lo = min(o, c) * (1 - abs(rng.gauss(0, vol / 3)))

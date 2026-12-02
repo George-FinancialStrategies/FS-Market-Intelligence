@@ -22,7 +22,8 @@ def test_all_report_tables_exist(conn):
 
 def test_migrate_is_idempotent(conn):
     assert migrate(conn) == []
-    assert conn.execute("SELECT COUNT(*) FROM schema_migration").fetchone()[0] == 1
+    on_disk = len(list((Path(__file__).resolve().parents[2] / "migrations").glob("*.sql")))
+    assert conn.execute("SELECT COUNT(*) FROM schema_migration").fetchone()[0] == on_disk
 
 
 def test_file_db_uses_wal_and_foreign_keys(tmp_path):
