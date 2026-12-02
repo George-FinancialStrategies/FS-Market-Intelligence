@@ -122,3 +122,12 @@ def test_search_ranking_and_fields(api):
     assert api.get("/api/search", params={"q": "paykel"}).json()[0]["ticker"] == "FPH"
     assert api.get("/api/search", params={"q": ""}).json() == []
     assert api.get("/api/search", params={"q": "zzzz"}).json() == []
+
+
+def test_watchlist_rows_and_investment_detail_carry_a_tradingview_link(api):
+    wid = api.get("/api/watchlists").json()[0]["id"]
+    api.put(f"/api/watchlists/{wid}", json={"investment_ids": [api.ids["FPH"], api.ids["VOO"]]})
+    items = {i["ticker"]: i for i in api.get(f"/api/watchlists/{wid}").json()["items"]}
+    assert items["FPH"]["tradingview_url"].endswith("symbol=NZX%3AFPH")
+    assert items["VOO"]["tradingview_url"].endswith("symbol=AMEX%3AVOO")
+    assert api.get(f"/api/investments/{api.ids['FPH']}").json()["tradingview_url"].endswith("NZX%3AFPH")

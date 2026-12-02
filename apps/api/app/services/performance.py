@@ -15,6 +15,7 @@ from app.providers.models import BarInterval
 from app.services import bars as bars_svc
 from app.services import calendars
 from app.services.funds import fund_freshness
+from app.services.links import tradingview_url
 
 BASES = ("total", "price")
 CURRENCIES = ("local", "NZD")
@@ -39,6 +40,7 @@ class SeriesData:
     freshness: dict | None = None
     adjusted_close: pf.Series = field(default_factory=dict)
     periods_per_year: float | None = None
+    venue_mic: str | None = None
 
 
 def _ticker(conn: sqlite3.Connection, investment_id: str) -> str | None:
@@ -88,7 +90,7 @@ def load_series(conn: sqlite3.Connection, investment_id: str, start: date, end: 
     mic = inv["venue_mic"] if inv["type"] != "FX" else calendars.FX_MIC
     return SeriesData(investment_id, inv["fs_name"], _ticker(conn, investment_id), inv["type"], ccy,
                       prices, dividends, calendars.sessions(mic, start, end), flags, res.provenance,
-                      _freshness_dict(res.freshness), adj_close)
+                      _freshness_dict(res.freshness), adj_close, venue_mic=inv["venue_mic"])
 
 
 def _load_fund(conn: sqlite3.Connection, inv: sqlite3.Row, start: date, end: date, now: datetime) -> SeriesData:
@@ -199,6 +201,7 @@ def compare(conn: sqlite3.Connection, investment_ids: list[str], start: date, en
         sid = s.investment_id
         out_series.append({"investment_id": sid, "name": s.name, "ticker": s.ticker, "values": cols[sid]})
         table.append({"investment_id": sid, "name": s.name, "ticker": s.ticker,
+                      "type": s.type, "tradingview_url": tradingview_url(s.ticker, s.venue_mic, s.type),
                       "local_currency": s.currency, "base_date": _iso(row.base_date),
                       "end_date": _iso(row.end_date), "observations": row.observations,
                       "price_return": row.price_return, "total_return": row.total_return,

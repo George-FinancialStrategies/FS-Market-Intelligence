@@ -7,6 +7,7 @@ from datetime import date, datetime
 from app.db.connection import transaction
 from app.services import bars as bars_svc
 from app.services.audit import audit
+from app.services.links import tradingview_url
 
 
 class WatchlistError(ValueError):
@@ -173,6 +174,7 @@ def summary(conn: sqlite3.Connection, investment_id: str, source: str, now: date
                                     buffer_minutes) if inv["type"] != "FUND" else None
     return {"investment_id": investment_id, "ticker": inv["ticker"], "name": inv["fs_name"], "type": inv["type"],
             "currency": inv["currency"], "venue_mic": inv["venue_mic"], "approved_status": inv["approved_status"],
+            "tradingview_url": tradingview_url(inv["ticker"], inv["venue_mic"], inv["type"]),
             "last_close": last_close, "change_pct": change,
             "last_date": last2[0]["timestamp"] if last2 else None,
             "licence_class": last2[0]["licence_class"] if last2 else None,

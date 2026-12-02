@@ -25,6 +25,7 @@ from app.services import indicators as ind_svc
 from app.services import performance as perf_svc
 from app.services.ingestion import IngestionService
 from app.services.issues import open_issues
+from app.services.links import tradingview_url
 
 
 class CompareRequest(BaseModel):
@@ -94,7 +95,9 @@ def create_app(settings: Settings | None = None, provider: MarketDataProvider | 
         ids = [dict(i) for i in c.conn.execute(
             "SELECT scheme, provider, value, exchange, valid_from, valid_to, is_primary FROM identifier "
             "WHERE investment_id=? ORDER BY scheme, valid_from", (investment_id,))]
-        return {**dict(r), "identifiers": ids, "issues": open_issues(c.conn, investment_id)}
+        ticker = next((i["value"] for i in ids if i["scheme"] == "TICKER" and not i["valid_to"]), None)
+        return {**dict(r), "identifiers": ids, "issues": open_issues(c.conn, investment_id),
+                "tradingview_url": tradingview_url(ticker, r["venue_mic"], r["type"])}
 
     @app.get("/api/investments/{investment_id}/bars")
     async def bars(investment_id: str, interval: BarInterval = BarInterval.D1,

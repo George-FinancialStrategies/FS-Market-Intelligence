@@ -144,3 +144,21 @@ def test_validation_errors(env):
 def test_metrics_endpoint(env):
     j = env.get(f"/api/investments/{env.ids['FPH']}/metrics").json()
     assert j["metrics"]["total_return"] is not None and j["window"]["base_date"]
+
+
+def test_compare_rows_carry_type_and_tradingview_link_and_funds_have_none(env):
+    from app.services.funds import import_navs
+    fund = create_investment(env.conn, ImportRow("Harbour NZ Index Shares Fund", "FUND", "NZD", "HNZI"),
+                             approved_status="approved")
+    fridays = [d for d in (YEAR_AGO + timedelta(days=i) for i in range(366)) if d.weekday() == 4]
+    csv = "fund,valuation_date,nav,source,source_document
+" + "
+".join(
+        f"HNZI,{d},{1 + i * 0.001:.4f},Harbour,units.csv" for i, d in enumerate(fridays))
+    import_navs(env.conn, "n.csv", csv.encode())
+    j = env.post("/api/compare", json={"investment_ids": [env.ids["FPH"], env.ids["VOO"], fund],
+                                       "start": YEAR_AGO.isoformat(), "end": TODAY.isoformat()}).json()
+    rows = {r["ticker"]: r for r in j["table"]}
+    assert rows["FPH"]["tradingview_url"].endswith("NZX%3AFPH") and rows["FPH"]["type"] == "SHARE"
+    assert rows["VOO"]["tradingview_url"].endswith("AMEX%3AVOO") and rows["VOO"]["type"] == "ETF"
+    assert rows["HNZI"]["tradingview_url"] is None and rows["HNZI"]["type"] == "FUND"
