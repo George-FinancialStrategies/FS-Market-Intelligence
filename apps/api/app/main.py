@@ -8,7 +8,9 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
+from app.analytics.performance import minor_unit
 from app.api import serializers
 from app.config import REPO_ROOT, Settings, get_settings
 from app.db.connection import open_db
@@ -17,9 +19,19 @@ from app.providers.base import MarketDataProvider, ProviderError
 from app.providers.models import BarInterval
 from app.providers.registry import get_provider
 from app.services import bars as bars_svc
+from app.services import performance as perf_svc
 from app.services.audit import get_or_create_user
 from app.services.ingestion import IngestionService
 from app.services.issues import open_issues
+
+
+class CompareRequest(BaseModel):
+    investment_ids: list[str] = Field(min_length=1, max_length=12)
+    start: date | None = None
+    end: date | None = None
+    basis: str = "total"            # total | price
+    currency: str = "local"         # local | NZD
+    refresh: bool = True
 
 
 @dataclass
@@ -115,6 +127,58 @@ def create_app(settings: Settings | None = None, provider: MarketDataProvider | 
         res = bars_svc.get_bars(c.conn, investment_id, interval, start, end, source=c.provider.name,
                                 now=c.ingestion.clock(), buffer_minutes=c.settings.post_close_buffer_minutes)
         return serializers.bars_response(res, fetch)
+
+    async def _prepare(c: Context, ids: list[str], start: date, end: date, currency: str, refresh: bool):
+        """Fetch any missing data (and FX for NZD views) before calculating."""
+        types = {}
+        for iid in ids:
+            row = c.conn.execute("SELECT type FROM investment WHERE id=?", (iid,)).fetchone()
+            if row is None:
+                raise HTTPException(422, f"unknown investment {iid}")
+            types[iid] = row["type"]
+        if not refresh:
+            return
+        for iid in ids:
+            if types[iid] not in ("FX", "FUND"):     # FX is not comparable; funds come from imports
+                await c.ingestion.ensure_bars(iid, start, end)
+        if currency == "NZD":
+            ccys = {r["currency"] for r in c.conn.execute(
+                f"SELECT currency FROM investment WHERE id IN ({','.join('?' * len(ids))})", ids)}
+            for ccy in ccys - {"NZD"}:
+                ccy = minor_unit(ccy)[0]
+                fx = c.conn.execute(
+                    "SELECT i.id FROM investment i JOIN identifier d ON d.investment_id=i.id WHERE i.type='FX' "
+                    "AND d.scheme='TICKER' AND d.valid_to IS NULL AND d.value IN (?, ?)",
+                    (f"NZD{ccy}", f"{ccy}NZD")).fetchone()
+                if fx:
+                    await c.ingestion.ensure_bars(fx["id"], start, end)
+
+    @app.post("/api/compare")
+    async def compare(req: CompareRequest, c: Context = Depends(ctx)):
+        end = req.end or date.today()
+        start = req.start or end - timedelta(days=365)
+        await _prepare(c, req.investment_ids, start, end, req.currency, req.refresh)
+        try:
+            return perf_svc.compare(c.conn, req.investment_ids, start, end, source=c.provider.name,
+                                    basis=req.basis, currency=req.currency, now=c.ingestion.clock(),
+                                    buffer_minutes=c.settings.post_close_buffer_minutes)
+        except perf_svc.CompareError as exc:
+            raise HTTPException(422, str(exc)) from None
+
+    @app.get("/api/investments/{investment_id}/metrics")
+    async def metrics(investment_id: str, start: date | None = None, end: date | None = None,
+                      currency: str = "local", refresh: bool = True, c: Context = Depends(ctx)):
+        end = end or date.today()
+        start = start or end - timedelta(days=365)
+        await _prepare(c, [investment_id], start, end, currency, refresh)
+        try:
+            res = perf_svc.compare(c.conn, [investment_id], start, end, source=c.provider.name,
+                                   currency=currency, now=c.ingestion.clock(),
+                                   buffer_minutes=c.settings.post_close_buffer_minutes)
+        except perf_svc.CompareError as exc:
+            raise HTTPException(422, str(exc)) from None
+        return {"window": res["window"], "metrics": res["table"][0], "meta": res["meta"][0],
+                "warnings": res["warnings"]}
 
     @app.post("/api/admin/providers/{name}/refresh")
     async def refresh(name: str, investment_id: str | None = None, c: Context = Depends(ctx),
