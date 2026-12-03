@@ -23,7 +23,8 @@ All seven numbered items of the MVP brief are built and tested, plus the README,
 | `feat/csv-import-export` | master and watchlist import/export, TradingView TXT import, review queue, Data tab |
 | `docs/readme-and-setup` | README, Dockerfile, docker-compose, `start.ps1`, `.env` loader, `_FILE` secrets, fund NAV API and UI, `backup_db.py` |
 | `feat/investment-approval` | approve / reject / deactivate screen (Data tab) with audit log, approval editors only |
-| `feat/alert-notifications` | desktop (browser) notifications and email delivery for alerts (tip) |
+| `feat/alert-notifications` | desktop (browser) notifications and email delivery for alerts |
+| `feat/go-live-check` | `scripts/go_live_check.py`: rights, licence, key and mapping gate for a real provider (tip) |
 
 Tests: see the final run reported with the last commit (previously 409 pytest, 169 Vitest, 39 Playwright, before the fund/backup/config work). `main` is untouched: merge branches only after review.
 

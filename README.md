@@ -183,6 +183,15 @@ It has **not** been exercised against the live API (no key was available). Three
 `check_coverage` reveals: the exchange codes for NZX (`NZ`), ASX (`AU`) and Euronext Amsterdam (`AS`), and the form of FX symbols
 (`NZDUSD.FOREX`). They live in one table, `EXCHANGE_CODES` in `apps/api/app/providers/eodhd.py`.
 
+### `go_live_check`: are we allowed and ready?
+```powershell
+.\.venv\Scripts\python scripts\go_live_check.py --provider eodhd
+```
+A gate, not a data test. It never contacts the provider and never prints the key. It checks that the provider's row in
+`RIGHTS_MATRIX.md` has the deciding answers (Q1 class, Q4 central cache, Q6 derived data, Q7 internal display), a decision and a link to the
+written reply; that the licence class is stated; that the adapter is enabled; that a key exists; and that **every approved investment has a
+confirmed provider mapping**. Exit code 1 on any FAIL. Run it first, then `check_coverage` and `reconcile`.
+
 ### `check_coverage`: does the provider give usable data?
 ```powershell
 .\.venv\Scripts\python scripts\check_coverage.py                       # the configured provider, the 19-instrument test universe
@@ -263,7 +272,7 @@ of the code.
    - **Never log or raise a URL that contains the key.** Read the key with `get_secret("<VENDOR>_API_KEY")`.
    - Return daily bars only: weekly and monthly bars are derived locally. Return raw `close` and, where offered, `adjusted_close`;
      report splits and dividends through `get_corporate_actions`.
-2. **Register it** in `apps/api/app/providers/registry.py` and add a `FS_<VENDOR>_ENABLED` flag in `config.py`. It must be **off by default**.
+2. **Register it** in `apps/api/app/providers/registry.py` and add a line to `PROVIDERS` in `scripts/go_live_check.py`, and add a `FS_<VENDOR>_ENABLED` flag in `config.py`. It must be **off by default**.
 3. **Map your investments**: import a `map_<vendor>` column (the value of `name` is what appears after `map_`), and add a `<vendor>_symbol`
    column to `config/test-universe.csv` so `check_coverage` and `reconcile` can use it.
 4. **Test it** like the EODHD adapter in `tests/contract/test_eodhd_adapter.py`: a recorded or docs-derived fixture served through a mocked
