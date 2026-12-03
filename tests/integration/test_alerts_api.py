@@ -79,9 +79,21 @@ def test_validation_errors_are_clear(api, payload, fragment):
     assert api.get("/api/alerts").json() == []
 
 
-def test_funds_are_not_supported_yet_and_say_why(api):
-    r = api.post("/api/alerts", json=body(api, investment_id=api.fund))
-    assert r.status_code == 422 and "daily price bars" in r.json()["detail"]
+def test_funds_accept_nav_rules_but_say_why_other_series_and_weekly_are_refused(api):
+    assert api.post("/api/alerts", json=body(api, investment_id=api.fund)).status_code == 201        # close = the NAV
+    cond = {"left": {"series": "volume"}, "op": "is_above", "right": {"value": 1}}
+    r = api.post("/api/alerts", json=body(api, investment_id=api.fund, condition=cond))
+    assert r.status_code == 422 and "only has NAVs" in r.json()["detail"]
+    r = api.post("/api/alerts", json=body(api, investment_id=api.fund, timeframe="W"))
+    assert r.status_code == 422 and "weekly bars do not apply" in r.json()["detail"]
+
+
+def test_timeframe_is_validated_stored_and_listed(api):
+    assert api.post("/api/alerts", json=body(api, timeframe="M")).status_code == 422
+    rid = api.post("/api/alerts", json=body(api, timeframe="W")).json()["id"]
+    r = next(x for x in api.get("/api/alerts").json() if x["id"] == rid)
+    assert r["timeframe"] == "W" and r["description"].endswith("(weekly bars)")
+    assert api.post("/api/alerts/preview", json={"investment_id": api.inv, "condition": body(api)["condition"], "timeframe": "W"}).status_code == 200
 
 
 def test_rules_are_private_between_users(api):

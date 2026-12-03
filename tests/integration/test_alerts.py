@@ -298,11 +298,8 @@ async def test_deleting_a_rule_removes_its_events(env):
 
 async def test_creation_rules(env):
     inv = await env.add()
-    fund = create_investment(env.conn, ImportRow("A Fund", "FUND", "NZD", "AF"))
-    fx = create_investment(env.conn, ImportRow("NZDUSD", "FX", "USD", "NZDUSD"))
-    for bad in (fund, fx):
-        with pytest.raises(AlertError, match="daily price bars"):
-            env.svc.create_rule(env.alice, bad, ABOVE_ZERO)
+    with pytest.raises(AlertError, match="timeframe"):
+        env.svc.create_rule(env.alice, inv, ABOVE_ZERO, timeframe="M")
     with pytest.raises(AlertError):
         env.svc.create_rule(env.alice, "nope", ABOVE_ZERO)
     with pytest.raises(AlertError):

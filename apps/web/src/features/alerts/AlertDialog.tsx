@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../../api/client";
-import type { AlertPreview } from "../../api/types";
+import type { AlertPreview, AlertTimeframe } from "../../api/types";
 import { BadgeChip } from "../../components/QualityBadges";
 import { buildCondition, DEFAULT_INPUTS, describeCondition, TEMPLATES, templateById, type Direction, type Mode, type TemplateInputs } from "../../lib/alertTemplates";
 import { fmtDate } from "../../lib/format";
@@ -13,6 +13,7 @@ export function AlertDialog({ investmentId }: { investmentId: string }) {
   const [templateId, setTemplateId] = useState(TEMPLATES[0].id);
   const [inputs, setInputs] = useState<TemplateInputs>({ ...DEFAULT_INPUTS });
   const [allowStale, setAllowStale] = useState(false);
+  const [timeframe, setTimeframe] = useState<AlertTimeframe>("D");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<AlertPreview | null>(null);
@@ -21,7 +22,14 @@ export function AlertDialog({ investmentId }: { investmentId: string }) {
   const info = useAsync(() => api.investment(investmentId), [investmentId]);
   const ticker = info.data?.identifiers.find((x) => x.scheme === "TICKER" && !x.valid_to)?.value ?? "";
   const t = templateById(templateId);
+  const type = info.data?.type;
+  const isFund = type === "FUND";
+  const isFx = type === "FX";
+  const weeklyOk = !!type && !isFund && !isFx;           // weekly bars exist for listed instruments only
+  const tf: AlertTimeframe = weeklyOk ? timeframe : "D";
+  const unit = tf === "W" ? "weeks" : isFund ? "NAVs" : "sessions";
   const built = useMemo(() => buildCondition(templateId, inputs), [templateId, inputs]);
+  const resetPreview = () => { setPreview(null); setPreviewError(null); };
   const set = <K extends keyof TemplateInputs>(k: K, v: TemplateInputs[K]) => { setInputs((p) => ({ ...p, [k]: v })); setPreview(null); setPreviewError(null); };
 
   useEffect(() => {
@@ -41,7 +49,7 @@ export function AlertDialog({ investmentId }: { investmentId: string }) {
     if (!built.condition) return;
     setBusy(true);
     setPreviewError(null);
-    try { setPreview(await api.previewAlert(investmentId, built.condition)); }
+    try { setPreview(await api.previewAlert(investmentId, built.condition, tf)); }
     catch (e) { setPreview(null); setPreviewError(e instanceof Error ? e.message : "Preview failed"); }
     finally { setBusy(false); }
   };
@@ -50,8 +58,8 @@ export function AlertDialog({ investmentId }: { investmentId: string }) {
     if (!built.condition) return;
     setBusy(true);
     try {
-      await api.createAlert({ investment_id: investmentId, condition: built.condition, name: name.trim() || undefined, allow_stale: allowStale });
-      toast("Alert created. It starts from the next completed bar.", "ok");
+      await api.createAlert({ investment_id: investmentId, condition: built.condition, name: name.trim() || undefined, allow_stale: allowStale, timeframe: tf });
+      toast(tf === "W" ? "Alert created. It starts from the next completed week." : isFund ? "Alert created. It starts from the next NAV." : "Alert created. It starts from the next completed bar.", "ok");
       bumpAlerts();
       closeAlertDialog();
     } catch (e) {
@@ -72,6 +80,24 @@ export function AlertDialog({ investmentId }: { investmentId: string }) {
           </select>
           <small>{t.hint}</small>
         </label>
+
+        {weeklyOk && (
+          <label className="field">
+            <span>Check on</span>
+            <select value={timeframe} onChange={(e) => { setTimeframe(e.target.value as AlertTimeframe); resetPreview(); }} aria-label="Check on">
+              <option value="D">Daily bars</option>
+              <option value="W">Weekly bars (completed weeks only)</option>
+            </select>
+            {tf === "W" && <small>Checked once a week, after the week closes. Price levels and averages use weekly closes.</small>}
+          </label>
+        )}
+        {isFund && (
+          <div className="sub" role="note">
+            A managed fund is checked each time a new unit price (NAV) is imported. It stays silent if the latest NAV is older than this fund&apos;s own
+            limit, and it only offers price, averages, RSI and MACD.
+          </div>
+        )}
+        {isFx && <div className="sub" role="note">An FX pair is checked on its daily rate. It only offers price, averages, RSI and MACD.</div>}
 
         <div className="field-row">
           <label className="field">
@@ -145,18 +171,18 @@ export function AlertDialog({ investmentId }: { investmentId: string }) {
         )}
 
         <div className="preview">
-          <button onClick={runPreview} disabled={!built.condition || busy}>Test against the last 60 days</button>
+          <button onClick={runPreview} disabled={!built.condition || busy}>Test against recent history</button>
           {previewError && <span className="bad">{previewError}</span>}
           {preview && (
             <div className="preview-result" role="status" aria-label="Preview">
               <strong>
                 {preview.fires.length === 0 ? "Would not have fired" : `Would have fired ${preview.fires.length} time${preview.fires.length === 1 ? "" : "s"}`}
               </strong>{" "}
-              in the last {preview.bars_considered} sessions ({preview.bars_evaluated} could be checked).
+              in the last {preview.bars_considered} {unit} ({preview.bars_evaluated} could be checked).
               {preview.fires.length > 0 && (
                 <ul>{preview.fires.slice(-6).map((f) => <li key={f.bar}>{fmtDate(f.bar)}: value {f.value.toPrecision(4)}</li>)}</ul>
               )}
-              {Object.entries(preview.skipped).map(([k, n]) => <div key={k} className="sub">{n} session(s) skipped: {k.replace("_", " ")}</div>)}
+              {Object.entries(preview.skipped).map(([k, n]) => <div key={k} className="sub">{n} {tf === "W" ? "week(s)" : isFund ? "NAV(s)" : "session(s)"} skipped: {k.replace("_", " ")}</div>)}
               {preview.stale && <BadgeChip badge={{ id: "stale", label: "Data is stale right now", tone: "bad", title: preview.stale_reason ?? "" }} />}
               <div className="sub">A new alert only looks at bars after it is created, so it will not report this history again.</div>
             </div>

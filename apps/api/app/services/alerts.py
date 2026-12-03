@@ -24,20 +24,16 @@ import numpy as np
 
 from app.analytics import indicators as ind
 from app.db.connection import transaction
-from app.providers.models import BarInterval
-from app.services import bars as bars_svc
-from app.services import calendars
+from app.services import alert_views as views
 from app.services.alert_conditions import (
     Condition,
     ConditionError,
     compute_series,
-    consecutive_checker,
     evaluate_bars,
     format_message,
     parse_condition,
 )
 from app.services.audit import audit
-from app.services.indicators import load_frame
 
 MAX_RULES_PER_USER = 100
 MAX_CATCHUP_BARS = 10
@@ -91,9 +87,7 @@ class AlertService:
 
     # ------------------------------------------------------------------ helpers
     def _latest_bar(self, investment_id: str) -> str | None:
-        r = self.conn.execute("SELECT MAX(timestamp) AS t FROM price_observation WHERE investment_id=? AND interval='1d' "
-                              "AND source=?", (investment_id, self.source)).fetchone()
-        return r["t"]
+        return views.latest_bar(self.conn, investment_id, self.source)
 
     def _armed_from(self, investment_id: str) -> str:
         return self._latest_bar(investment_id) or self.clock().date().isoformat()
@@ -116,24 +110,41 @@ class AlertService:
         except ConditionError as exc:
             raise AlertError(str(exc)) from None
 
+    @staticmethod
+    def _check_series(inv_type: str, cond: Condition) -> None:
+        """A managed fund has NAVs and an FX pair has rates: no open, high, low, volume or ATR."""
+        if inv_type not in ("FUND", "FX"):
+            return
+        used = {cond.left.name} | ({cond.right.name} if hasattr(cond.right, "name") else set())
+        bad = sorted(used - views.CLOSE_ONLY_SERIES)
+        if bad:
+            what, value = ("a managed fund", "NAVs") if inv_type == "FUND" else ("an FX pair", "daily rates")
+            raise AlertError(f"{what} only has {value}, so {', '.join(bad)} cannot be used. "
+                             f"Use close (the {'NAV' if inv_type == 'FUND' else 'rate'}), SMA, EMA, RSI, MACD or Bollinger bands")
+
     # ------------------------------------------------------------------ rules
     def create_rule(self, user_id: int, investment_id: str, condition: dict, *, name: str | None = None,
-                    allow_stale: bool = False, enabled: bool = True) -> int:
+                    allow_stale: bool = False, enabled: bool = True, timeframe: str = "D") -> int:
         cond = self._parse(condition)
         inv = self.conn.execute("SELECT type, active FROM investment WHERE id=?", (investment_id,)).fetchone()
         if inv is None or not inv["active"]:
             raise AlertError(f"unknown investment {investment_id}")
-        if inv["type"] in ("FUND", "FX"):
-            raise AlertError("alerts need daily price bars: managed funds and FX pairs are not supported yet")
+        if timeframe not in views.TIMEFRAMES:
+            raise AlertError("timeframe must be D (daily) or W (weekly)")
+        if inv["type"] == "FUND" and timeframe != "D":
+            raise AlertError("managed funds are checked on each published NAV: weekly bars do not apply")
+        if inv["type"] == "FX" and timeframe != "D":
+            raise AlertError("FX pairs are checked on daily rates: weekly bars are not supported for them yet")
+        self._check_series(inv["type"], cond)
         if self.conn.execute("SELECT COUNT(*) FROM alert_rule WHERE user_id=?", (user_id,)).fetchone()[0] >= MAX_RULES_PER_USER:
             raise AlertError(f"you can have at most {MAX_RULES_PER_USER} alerts")
         name = (name or "").strip()[:80] or cond.describe()
         with transaction(self.conn):
             cur = self.conn.execute(
                 "INSERT INTO alert_rule(user_id, investment_id, name, kind, condition_json, enabled, allow_stale, armed_from, "
-                "last_status) VALUES (?,?,?,?,?,?,?,?, 'waiting')",
+                "last_status, timeframe) VALUES (?,?,?,?,?,?,?,?, 'waiting', ?)",
                 (user_id, investment_id, name, cond.kind, json.dumps(cond.to_json()), int(enabled), int(allow_stale),
-                 self._armed_from(investment_id)))
+                 self._armed_from(investment_id), timeframe))
             audit(self.conn, "create", "alert_rule", cur.lastrowid, user_id, {"condition": cond.describe()})
         return int(cur.lastrowid)
 
@@ -144,6 +155,7 @@ class AlertService:
         rearm = False
         if condition is not None:
             cond = self._parse(condition)
+            self._check_series(views.investment_type(self.conn, row["investment_id"]), cond)
             sets.update(condition_json=json.dumps(cond.to_json()), kind=cond.kind)
             rearm = True
         if name is not None:
@@ -181,13 +193,15 @@ class AlertService:
             try:
                 cond = parse_condition(json.loads(r["condition_json"]))
                 desc, cj = cond.describe(), cond.to_json()
+                if r["timeframe"] == "W":
+                    desc += " (weekly bars)"
             except (ConditionError, ValueError):
                 desc, cj = "(unreadable rule)", None
             status = "disabled" if not r["enabled"] else r["last_status"]
             out.append({
                 "id": r["id"], "investment_id": r["investment_id"], "ticker": self._ticker(r["investment_id"]),
                 "investment_name": r["fs_name"], "name": r["name"] or desc, "description": desc, "kind": r["kind"],
-                "condition": cj, "enabled": bool(r["enabled"]), "allow_stale": bool(r["allow_stale"]),
+                "condition": cj, "timeframe": r["timeframe"], "enabled": bool(r["enabled"]), "allow_stale": bool(r["allow_stale"]),
                 "status": status, "status_label": STATUS_LABELS.get(status, status), "status_detail": r["last_status_detail"],
                 "armed_from": r["armed_from"], "last_evaluated_bar": r["last_evaluated_bar"], "last_checked_at": r["last_checked_at"],
                 "last_event": dict(last) if last else None, "created_at": r["created_at"],
@@ -229,18 +243,20 @@ class AlertService:
     async def evaluate_all(self) -> Summary:
         """Refresh only what rules need, then evaluate every enabled rule."""
         rules = self.conn.execute(
-            "SELECT r.* FROM alert_rule r JOIN investment i ON i.id=r.investment_id WHERE r.enabled=1 AND i.active=1 "
-            "ORDER BY r.investment_id, r.id").fetchall()
-        by_inv: dict[str, list[sqlite3.Row]] = {}
+            "SELECT r.*, i.type AS inv_type FROM alert_rule r JOIN investment i ON i.id=r.investment_id "
+            "WHERE r.enabled=1 AND i.active=1 ORDER BY r.investment_id, r.timeframe, r.id").fetchall()
+        groups: dict[tuple[str, str], list[sqlite3.Row]] = {}
         for r in rules:
-            by_inv.setdefault(r["investment_id"], []).append(r)
+            groups.setdefault((r["investment_id"], r["timeframe"]), []).append(r)
         if self.ingestion is not None:
             start = self.clock().date() - timedelta(days=365 * 3)
-            for inv in by_inv:
+            for inv in {k[0] for k in groups}:
+                if views.investment_type(self.conn, inv) == "FUND":
+                    continue                              # fund NAVs come from imported manager files, not a price feed
                 await self.ingestion.ensure_bars(inv, start)     # no-op when up to date; honours provider backoff
         summary = Summary()
-        for inv, rs in by_inv.items():
-            self._evaluate_investment(inv, rs, summary)
+        for (inv, tf), rs in groups.items():
+            self._evaluate_group(inv, tf, rs, summary)
         return summary
 
     def _set_status(self, rule_id: int, status: str, detail: str | None, now: datetime, evaluated_bar: str | None = None) -> None:
@@ -251,44 +267,34 @@ class AlertService:
             self.conn.execute("UPDATE alert_rule SET last_status=?, last_status_detail=?, last_checked_at=? WHERE id=?",
                               (status, detail, _ts(now), rule_id))
 
-    def _evaluate_investment(self, investment_id: str, rules: list[sqlite3.Row], summary: Summary) -> None:
+    def _evaluate_group(self, investment_id: str, timeframe: str, rules: list[sqlite3.Row], summary: Summary) -> None:
         now = self.clock()
-        frame = load_frame(self.conn, investment_id, BarInterval.D1, self.source, now, self.buffer)
-        fr = frame.freshness
+        view = views.build_view(self.conn, investment_id, timeframe, self.source, now, self.buffer)
         ticker = self._ticker(investment_id)
+        n = len(view.dates)
         cache: dict = {}
 
         def values(ref):
             if ref not in cache:
-                cache[ref] = compute_series(ref, frame.o, frame.h, frame.lo, frame.c, frame.v, self.engine)
+                cache[ref] = compute_series(ref, view.o, view.h, view.lo, view.c, view.v, self.engine)
             return cache[ref]
 
-        mic, _, _ = bars_svc.venue_for(self.conn, investment_id)
-        sess_idx: dict = {}
-        if frame.dates:
-            sess_idx = {d: k for k, d in enumerate(calendars.sessions(mic, frame.dates[0], frame.dates[-1]))}
-        consecutive = consecutive_checker(sess_idx, frame.dates)
-        suspect = {r["timestamp"] for r in self.conn.execute(
-            "SELECT timestamp FROM price_observation WHERE investment_id=? AND interval='1d' AND source=? AND quality_status<>'ok'",
-            (investment_id, self.source))}
-        iso = [d.isoformat() for d in frame.dates]
-        valid = lambda i: iso[i] not in suspect and bool(np.isfinite(frame.c[i])) and frame.c[i] > 0
-
+        iso = view.iso
         with transaction(self.conn):
             for rule in rules:
                 summary.rules_checked += 1
-                if not frame.dates:
+                if not n:
                     self._set_status(rule["id"], "skipped_no_data", "no bars stored", now)
                     summary.statuses["skipped_no_data"] += 1
                     continue
-                if fr.is_stale and not rule["allow_stale"]:
-                    self._set_status(rule["id"], "skipped_stale", fr.reason or "latest bar is behind the latest session", now)
+                if view.is_stale and not rule["allow_stale"]:
+                    self._set_status(rule["id"], "skipped_stale", view.stale_reason or "latest bar is behind the latest session", now)
                     summary.statuses["skipped_stale"] += 1
                     continue
                 try:
                     cond = parse_condition(json.loads(rule["condition_json"]))
                     left = values(cond.left)
-                    right = values(cond.right) if hasattr(cond.right, "name") else np.full(len(frame.dates), cond.right)
+                    right = values(cond.right) if hasattr(cond.right, "name") else np.full(n, cond.right)
                 except (ConditionError, ValueError) as exc:
                     self._set_status(rule["id"], "error", str(exc), now)
                     summary.statuses["error"] += 1
@@ -299,18 +305,16 @@ class AlertService:
                     self._set_status(rule["id"], "ok" if rule["last_evaluated_bar"] else "waiting", None, now)
                     summary.statuses["ok" if rule["last_evaluated_bar"] else "waiting"] += 1
                     continue
-                res = evaluate_bars(cond.op, left, right, idxs, consecutive, valid)
+                res = evaluate_bars(cond.op, left, right, idxs, view.consecutive, view.valid)
                 for _, reason in res.skipped:
                     summary.skipped_bars[reason] += 1
                 for hit in res.hits:
                     bar = iso[hit.index]
-                    src = self.conn.execute("SELECT source_timestamp FROM price_observation WHERE investment_id=? AND "
-                                            "interval='1d' AND source=? AND timestamp=?", (investment_id, self.source, bar)).fetchone()
                     cur = self.conn.execute(
                         "INSERT OR IGNORE INTO alert_event(rule_id, bar_timestamp, source_timestamp, value, message, fired_at) "
                         "VALUES (?,?,?,?,?,?)",
-                        (rule["id"], bar, src["source_timestamp"] if src else None, hit.left,
-                         format_message(ticker, cond, hit, bar), _ts(now)))
+                        (rule["id"], bar, view.source_timestamp(bar), hit.left,
+                         format_message(ticker, cond, hit, view.bar_label(bar)), _ts(now)))
                     summary.events_fired += cur.rowcount            # 0 when this rule+bar already fired: deduped
                 detail = None
                 if res.skipped:
@@ -319,29 +323,30 @@ class AlertService:
                 summary.statuses["ok"] += 1
 
     # ------------------------------------------------------------------ preview
-    def preview(self, investment_id: str, condition: dict, bars: int = PREVIEW_BARS) -> dict:
-        """When WOULD this rule have fired over the last `bars` sessions? Nothing is stored."""
+    def preview(self, investment_id: str, condition: dict, bars: int = PREVIEW_BARS, timeframe: str = "D") -> dict:
+        """When WOULD this rule have fired over the last `bars` bars? Nothing is stored."""
         cond = self._parse(condition)
+        if timeframe not in views.TIMEFRAMES:
+            raise AlertError("timeframe must be D (daily) or W (weekly)")
+        self._check_series(views.investment_type(self.conn, investment_id), cond)
         now = self.clock()
-        frame = load_frame(self.conn, investment_id, BarInterval.D1, self.source, now, self.buffer)
-        n = len(frame.dates)
-        out = {"description": cond.describe(), "bars_considered": 0, "bars_evaluated": 0, "fires": [], "skipped": {},
-               "last_bar": frame.dates[-1].isoformat() if frame.dates else None,
-               "stale": frame.freshness.is_stale, "stale_reason": frame.freshness.reason}
+        view = views.build_view(self.conn, investment_id, timeframe, self.source, now, self.buffer)
+        n = len(view.dates)
+        out = {"description": cond.describe() + (" (weekly bars)" if view.kind == "W" else ""), "bars_considered": 0,
+               "bars_evaluated": 0, "fires": [], "skipped": {},
+               "last_bar": view.dates[-1].isoformat() if view.dates else None,
+               "stale": view.is_stale, "stale_reason": view.stale_reason}
         if n == 0:
             return out
         ticker = self._ticker(investment_id)
-        left = compute_series(cond.left, frame.o, frame.h, frame.lo, frame.c, frame.v, self.engine)
-        right = (compute_series(cond.right, frame.o, frame.h, frame.lo, frame.c, frame.v, self.engine)
+        left = compute_series(cond.left, view.o, view.h, view.lo, view.c, view.v, self.engine)
+        right = (compute_series(cond.right, view.o, view.h, view.lo, view.c, view.v, self.engine)
                  if hasattr(cond.right, "name") else np.full(n, cond.right))
-        mic, _, _ = bars_svc.venue_for(self.conn, investment_id)
-        sess_idx = {d: k for k, d in enumerate(calendars.sessions(mic, frame.dates[0], frame.dates[-1]))}
         idxs = list(range(max(0, n - bars), n))
-        res = evaluate_bars(cond.op, left, right, idxs, consecutive_checker(sess_idx, frame.dates),
-                            lambda i: bool(np.isfinite(frame.c[i])) and frame.c[i] > 0)
+        res = evaluate_bars(cond.op, left, right, idxs, view.consecutive, view.valid)
+        iso = view.iso
         out.update(bars_considered=len(idxs), bars_evaluated=res.evaluated,
                    skipped=dict(Counter(why for _, why in res.skipped)),
-                   fires=[{"bar": frame.dates[h.index].isoformat(), "value": h.left, "right": h.right,
-                           "message": format_message(ticker, cond, h, frame.dates[h.index].isoformat())} for h in res.hits])
+                   fires=[{"bar": iso[h.index], "value": h.left, "right": h.right,
+                           "message": format_message(ticker, cond, h, view.bar_label(iso[h.index]))} for h in res.hits])
         return out
-

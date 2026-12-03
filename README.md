@@ -106,7 +106,14 @@ Single keys are ignored while you are typing in a field.
 ### Alerts
 A rule compares a series with a level or another series: close, open, high, low, volume, SMA, EMA, RSI, ATR, MACD
 (line / signal / histogram) or Bollinger bands. It can fire **once when it crosses** (recommended) or **every day while true**.
-The dialog builds the rule from plain-language templates and can **test it against the last 60 days** before you create it.
+The dialog builds the rule from plain-language templates and can **test it against recent history** before you create it.
+
+What can be watched:
+- **Listed shares, ETFs and indices**: on **daily** or **weekly** bars. A weekly rule only ever looks at **completed weeks** (the week still
+  forming is never used), and fires once the week has closed.
+- **FX pairs**: on the daily rate (price, averages, RSI, MACD, Bollinger; no volume or ATR).
+- **Managed funds**: on each imported NAV, with the same series as FX. Staleness uses **that fund's own threshold** (a monthly fund is not
+  "stale" after a weekend). A crossing is never reported across a gap longer than that threshold, and a suspect NAV is never used.
 
 Safety rules, each covered by tests:
 - A rule **never fires on stale, missing or invalid data**, nor on an undefined indicator value, nor on a "crossing" that spans a

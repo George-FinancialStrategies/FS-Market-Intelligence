@@ -1,4 +1,5 @@
 import type {
+  AlertTimeframe,
   NotificationPrefs,
   ApprovalChangeResult,
   ApprovalList,
@@ -116,8 +117,8 @@ export const api = {
   ackAlertEvent: (id: number) => request<{ id: number }>("POST", `/alerts/events/${id}/ack`),
   ackAllAlertEvents: () => request<{ acknowledged: number }>("POST", "/alerts/events/ack-all"),
   evaluateAlerts: () => request<AlertSummary>("POST", "/alerts/evaluate"),
-  previewAlert: (investmentId: string, condition: AlertCondition, signal?: AbortSignal) =>
-    request<AlertPreview>("POST", "/alerts/preview", undefined, { investment_id: investmentId, condition, bars: 60 }, signal),
+  previewAlert: (investmentId: string, condition: AlertCondition, timeframe: AlertTimeframe = "D", signal?: AbortSignal) =>
+    request<AlertPreview>("POST", "/alerts/preview", undefined, { investment_id: investmentId, condition, bars: 60, timeframe }, signal),
   importMaster: (file: File, dryRun: boolean) => {
     const f = new FormData();
     f.append("file", file);

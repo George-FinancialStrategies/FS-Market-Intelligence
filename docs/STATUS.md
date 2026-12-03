@@ -24,7 +24,8 @@ All seven numbered items of the MVP brief are built and tested, plus the README,
 | `docs/readme-and-setup` | README, Dockerfile, docker-compose, `start.ps1`, `.env` loader, `_FILE` secrets, fund NAV API and UI, `backup_db.py` |
 | `feat/investment-approval` | approve / reject / deactivate screen (Data tab) with audit log, approval editors only |
 | `feat/alert-notifications` | desktop (browser) notifications and email delivery for alerts |
-| `feat/go-live-check` | `scripts/go_live_check.py`: rights, licence, key and mapping gate for a real provider (tip) |
+| `feat/go-live-check` | `scripts/go_live_check.py`: rights, licence, key and mapping gate for a real provider |
+| `feat/alert-timeframes-funds-fx` | alerts on weekly bars (completed weeks only), FX pairs and managed funds (tip) |
 
 Tests: see the final run reported with the last commit (previously 409 pytest, 169 Vitest, 39 Playwright, before the fund/backup/config work). `main` is untouched: merge branches only after review.
 
@@ -32,8 +33,7 @@ Tests: see the final run reported with the last commit (previously 409 pytest, 1
 
 1. **Build and run the Docker image once** and tick the checklist in the README. Docker is not installed on the dev machine, so the Dockerfile and compose file are untested.
 
-Later and optional: TradingView TXT *export* (import only today); alerts on weekly bars;
-alerts on managed funds and FX pairs (rejected with a clear message for now).
+Later and optional: TradingView TXT *export* (import only today); weekly alerts for FX pairs; the "B" benchmark overlay; server-side sign-in.
 
 ## Out of scope (per the brief)
 

@@ -72,7 +72,7 @@ test("create an alert with A, preview it, and see it wait for the next completed
   await dialog.getByLabel("Level").fill("100");
   await expect(dialog.getByText("Close crosses above 100")).toBeVisible();
   await expect(create).toBeEnabled();
-  await dialog.getByRole("button", { name: /Test against the last 60 days/ }).click();
+  await dialog.getByRole("button", { name: /Test against recent history/ }).click();
   const preview = dialog.getByRole("status", { name: "Preview" });
   await expect(preview).toContainText(/Would (not )?have fired/);
   await expect(preview).toContainText("will not report this history again");
@@ -182,4 +182,26 @@ test("Notifications tab: desktop switch is available, email says it is not set u
   await expect(tab.getByRole("button", { name: "Switch email on" })).toBeDisabled();
   await expect(tab.getByLabel(/Show desktop notifications/)).toBeVisible();
   await expect(tab.getByLabel(/Show desktop notifications/)).not.toBeChecked();
+});
+
+test("a weekly alert says so in the dialog and in the rules list", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("wl-row-CBA").click();
+  await expect(page.getByTestId("chart-panel-0")).toHaveAttribute("data-symbol", "CBA");
+  await page.keyboard.press("a");
+  const dialog = page.getByRole("dialog", { name: "New alert" });
+  await dialog.getByLabel("Level").fill("100");
+  await dialog.getByLabel("Check on").selectOption("W");
+  await expect(dialog).toContainText("Checked once a week");
+  await dialog.getByRole("button", { name: /Test against recent history/ }).click();
+  await expect(dialog.getByRole("status", { name: "Preview" })).toContainText("weeks");
+  await dialog.getByRole("button", { name: "Create alert" }).click();
+  await expect(page.locator(".toast").filter({ hasText: "next completed week" })).toBeVisible();
+  await bell(page).click();
+  await panel(page).getByRole("tab", { name: /Rules/ }).click();
+  const rule = panel(page).getByTestId("alert-rule").filter({ hasText: "weekly bars" });
+  await expect(rule).toContainText("CBA");
+  page.once("dialog", (d) => d.accept());
+  await rule.getByRole("button", { name: /Delete alert/ }).click();
+  await expect(panel(page).getByTestId("alert-rule").filter({ hasText: "weekly bars" })).toHaveCount(0);
 });

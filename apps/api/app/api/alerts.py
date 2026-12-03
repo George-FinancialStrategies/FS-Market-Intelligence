@@ -17,6 +17,7 @@ class RuleIn(BaseModel):
     name: str | None = Field(default=None, max_length=80)
     allow_stale: bool = False
     enabled: bool = True
+    timeframe: str = Field(default="D", pattern="^[DW]$")
 
 
 class RulePatch(BaseModel):
@@ -30,6 +31,7 @@ class PreviewIn(BaseModel):
     investment_id: str
     condition: dict
     bars: int = Field(default=60, ge=5, le=250)
+    timeframe: str = Field(default="D", pattern="^[DW]$")
 
 
 def _guard(fn):
@@ -78,7 +80,7 @@ async def list_rules(investment_id: str | None = None, u: User = Depends(current
 @router.post("", status_code=201)
 async def create_rule(body: RuleIn, u: User = Depends(current_user_info), c: Context = Depends(ctx)):
     rid = _guard(lambda: c.alerts.create_rule(u.id, body.investment_id, body.condition, name=body.name,
-                                              allow_stale=body.allow_stale, enabled=body.enabled))
+                                              allow_stale=body.allow_stale, enabled=body.enabled, timeframe=body.timeframe))
     return {"id": rid}
 
 
@@ -103,7 +105,7 @@ async def preview(body: PreviewIn, c: Context = Depends(ctx)):
         bars_svc.venue_for(c.conn, body.investment_id)
     except LookupError:
         raise HTTPException(404, "unknown investment") from None
-    return _guard(lambda: c.alerts.preview(body.investment_id, body.condition, body.bars))
+    return _guard(lambda: c.alerts.preview(body.investment_id, body.condition, body.bars, body.timeframe))
 
 
 @router.get("/events")

@@ -241,6 +241,8 @@ export interface AlertCondition {
 
 export type AlertStatus = "waiting" | "ok" | "skipped_stale" | "skipped_no_data" | "disabled" | "error";
 
+export type AlertTimeframe = "D" | "W";
+
 export interface AlertRule {
   id: number;
   investment_id: string;
@@ -250,6 +252,7 @@ export interface AlertRule {
   description: string;
   kind: "price" | "indicator";
   condition: AlertCondition | null;
+  timeframe: AlertTimeframe;
   enabled: boolean;
   allow_stale: boolean;
   status: AlertStatus;
@@ -301,6 +304,7 @@ export interface AlertRuleInput {
   name?: string;
   allow_stale?: boolean;
   enabled?: boolean;
+  timeframe?: AlertTimeframe;
 }
 
 export type MasterRowStatus = "created" | "matched" | "updated" | "queued" | "error";

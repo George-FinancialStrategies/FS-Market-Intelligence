@@ -114,7 +114,7 @@ const ev = (id: number, over: Partial<AlertEvent> = {}): AlertEvent => ({
 
 const rule = (id: number, over: Partial<AlertRule> = {}): AlertRule => ({
   id, investment_id: "inv-1", ticker: "FPH", investment_name: "Fisher & Paykel", name: "n", description: "Close crosses above 30", kind: "price",
-  condition: null, enabled: true, allow_stale: false, status: "ok", status_label: "Active", status_detail: null, armed_from: "2026-11-24",
+  condition: null, timeframe: "D", enabled: true, allow_stale: false, status: "ok", status_label: "Active", status_detail: null, armed_from: "2026-11-24",
   last_evaluated_bar: "2026-12-01", last_checked_at: "2026-12-02T04:50:00Z", last_event: null, ...over,
 });
 
@@ -158,7 +158,7 @@ describe("AlertDialog", () => {
     await user.click(screen.getByRole("button", { name: "Create alert" }));
     await waitFor(() => expect(m.createAlert).toHaveBeenCalledTimes(1));
     expect(m.createAlert).toHaveBeenCalledWith({
-      investment_id: "inv-1", name: "RSI oversold", allow_stale: false,
+      investment_id: "inv-1", name: "RSI oversold", allow_stale: false, timeframe: "D",
       condition: { left: { series: "rsi", params: [14] }, op: "crosses_below", right: { value: 70 } },
     });
   });
@@ -168,14 +168,63 @@ describe("AlertDialog", () => {
     const user = userEvent.setup();
     mount();
     await user.type(await screen.findByLabelText("Level"), "30");
-    await user.click(screen.getByRole("button", { name: /Test against the last 60 days/ }));
+    await user.click(screen.getByRole("button", { name: /Test against recent history/ }));
     const box = await screen.findByRole("status", { name: "Preview" });
     expect(box.textContent).toContain("Would have fired 1 time");
     expect(box.textContent).toContain("59 could be checked");
     expect(box.textContent).toContain("3 session(s) skipped: insufficient data");
     expect(within(box).getByText("Data is stale right now")).toBeTruthy();
     expect(box.textContent).toContain("will not report this history again");
-    expect(m.previewAlert).toHaveBeenCalledWith("inv-1", { left: { series: "close" }, op: "crosses_above", right: { value: 30 } });
+    expect(m.previewAlert).toHaveBeenCalledWith("inv-1", { left: { series: "close" }, op: "crosses_above", right: { value: 30 } }, "D");
+  });
+
+  it("offers weekly bars for a share and sends the choice with the preview and the alert", async () => {
+    m.previewAlert.mockResolvedValue(preview());
+    m.createAlert.mockResolvedValue({ id: 8 });
+    const user = userEvent.setup();
+    mount();
+    await user.type(await screen.findByLabelText("Level"), "30");
+    await user.selectOptions(screen.getByLabelText("Check on"), "W");
+    expect(screen.getByText(/Checked once a week/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: /Test against recent history/ }));
+    await waitFor(() => expect(m.previewAlert).toHaveBeenCalledWith("inv-1", expect.anything(), "W"));
+    expect((await screen.findByRole("status", { name: "Preview" })).textContent).toContain("weeks");
+    await user.click(screen.getByRole("button", { name: "Create alert" }));
+    await waitFor(() => expect(m.createAlert).toHaveBeenCalledWith(expect.objectContaining({ timeframe: "W" })));
+  });
+
+  it("changing the timeframe clears an old preview", async () => {
+    m.previewAlert.mockResolvedValue(preview());
+    const user = userEvent.setup();
+    mount();
+    await user.type(await screen.findByLabelText("Level"), "30");
+    await user.click(screen.getByRole("button", { name: /Test against recent history/ }));
+    await screen.findByRole("status", { name: "Preview" });
+    await user.selectOptions(screen.getByLabelText("Check on"), "W");
+    expect(screen.queryByRole("status", { name: "Preview" })).toBeNull();
+  });
+
+  it("a managed fund is checked on each NAV: no weekly choice, and it says what it offers", async () => {
+    m.investment.mockResolvedValue({ id: "inv-1", fs_name: "Harbour NZ Index Shares Fund", type: "FUND", currency: "NZD", venue_mic: null,
+      approved_status: "approved", identifiers: [{ scheme: "TICKER", value: "HNZI", exchange: null, valid_to: null }], issues: [] });
+    m.createAlert.mockResolvedValue({ id: 9 });
+    const user = userEvent.setup();
+    mount();
+    expect(await screen.findByText("HNZI")).toBeTruthy();
+    expect(screen.queryByLabelText("Check on")).toBeNull();
+    expect(screen.getByText(/checked each time a new unit price \(NAV\) is imported/)).toBeTruthy();
+    await user.type(screen.getByLabelText("Level"), "1");
+    await user.click(screen.getByRole("button", { name: "Create alert" }));
+    await waitFor(() => expect(m.createAlert).toHaveBeenCalledWith(expect.objectContaining({ timeframe: "D" })));
+  });
+
+  it("an FX pair is checked on its daily rate with no weekly choice", async () => {
+    m.investment.mockResolvedValue({ id: "inv-1", fs_name: "NZD/USD", type: "FX", currency: "USD", venue_mic: null, approved_status: "approved",
+      identifiers: [{ scheme: "TICKER", value: "NZDUSD", exchange: null, valid_to: null }], issues: [] });
+    mount();
+    expect(await screen.findByText("NZDUSD")).toBeTruthy();
+    expect(screen.queryByLabelText("Check on")).toBeNull();
+    expect(screen.getByText(/checked on its daily rate/)).toBeTruthy();
   });
 
   it("clears an old preview when the rule is edited, so it never describes a different rule", async () => {
