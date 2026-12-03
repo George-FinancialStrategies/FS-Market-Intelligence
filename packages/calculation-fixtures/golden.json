@@ -1,0 +1,91 @@
+{
+  "version": 1,
+  "note": "Golden vectors, derived by hand from the formulas in docs/research.md (Performance methodology). Language-neutral: dates are ISO strings, series are [date, value] pairs. Do not regenerate expected values from the implementation.",
+  "cases": [
+    {"id": "price_100_to_110", "fn": "price_return", "report_row": "Price 100 -> 110, no dividend = +10.0%",
+     "args": {"p0": 100, "p1": 110}, "expect": 0.10, "tol": 1e-12},
+
+    {"id": "total_return_108_plus_2_distribution", "fn": "total_return",
+     "report_row": "Price 100 -> 108 plus $2 distribution = +10.0% total return",
+     "args": {"prices": [["2026-01-02", 100], ["2026-01-05", 108]], "dividends": [["2026-01-05", 2]], "splits": []},
+     "expect": 0.10, "tol": 1e-12},
+
+    {"id": "total_return_vs_price_return_with_dividend", "fn": "total_return",
+     "note": "100, 102, then ex-div day closes 101 with D=2: TR = 1.02 * (101+2)/102 = 1.03; price return is only +1%",
+     "args": {"prices": [["2026-01-02", 100], ["2026-01-05", 102], ["2026-01-06", 101]], "dividends": [["2026-01-06", 2]], "splits": []},
+     "expect": 0.03, "tol": 1e-12},
+
+    {"id": "split_2_for_1_is_zero_return", "fn": "total_return",
+     "report_row": "2-for-1 split, 100 -> 50 with units doubled = 0% economic return",
+     "args": {"prices": [["2026-03-02", 100], ["2026-03-03", 50]], "dividends": [], "splits": [["2026-03-03", 2.0]]},
+     "expect": 0.0, "tol": 1e-12},
+
+    {"id": "split_then_real_move", "fn": "total_return",
+     "note": "raw 100, 102, then 51 after a 2-for-1 split: adjusted 50, 51, 51 -> +2%",
+     "args": {"prices": [["2026-03-02", 100], ["2026-03-03", 102], ["2026-03-04", 51]], "dividends": [], "splits": [["2026-03-04", 2.0]]},
+     "expect": 0.02, "tol": 1e-12},
+
+    {"id": "reverse_split_1_for_10_is_zero_return", "fn": "total_return",
+     "args": {"prices": [["2026-03-02", 5], ["2026-03-03", 50]], "dividends": [], "splits": [["2026-03-03", 0.1]]},
+     "expect": 0.0, "tol": 1e-12},
+
+    {"id": "provider_already_split_adjusted_is_not_adjusted_twice", "fn": "total_return_with_flags",
+     "note": "closes 50, 51, 51 show no discontinuity at the ex-date, so the 2.0 split must NOT be applied again",
+     "args": {"prices": [["2026-03-02", 50], ["2026-03-03", 51], ["2026-03-04", 51]], "dividends": [], "splits": [["2026-03-04", 2.0]]},
+     "expect": {"return": 0.02, "flags": ["split_already_applied:2026-03-04"]}, "tol": 1e-12},
+
+    {"id": "nzd_local_plus10_fx_plus5", "fn": "compound_returns",
+     "report_row": "Local asset +10%, FX against NZD +5% = 1.10 x 1.05 - 1 = 15.5% NZD return",
+     "args": {"returns": [0.10, 0.05]}, "expect": 0.155, "tol": 1e-12},
+
+    {"id": "nzd_conversion_of_a_usd_price_series", "fn": "nzd_series_return",
+     "note": "USD asset 100 -> 110 (+10%); NZD per USD 1.666667 -> 1.75 (+5%); NZD return must be +15.5%, not +15%",
+     "args": {"prices": [["2026-05-04", 100], ["2026-05-05", 110]],
+              "nzd_per_unit": [["2026-05-04", 1.6666666666666667], ["2026-05-05", 1.75]]},
+     "expect": 0.155, "tol": 1e-9},
+
+    {"id": "drawdown_peak_120_trough_90", "fn": "max_drawdown",
+     "report_row": "Peak 120, later trough 90 = -25% drawdown",
+     "args": {"series": [["2026-01-02", 100], ["2026-01-05", 120], ["2026-01-06", 110], ["2026-01-07", 90], ["2026-01-08", 95]]},
+     "expect": {"drawdown": -0.25, "peak": "2026-01-05", "trough": "2026-01-07"}, "tol": 1e-12},
+
+    {"id": "drawdown_monotonic_rise_is_zero", "fn": "max_drawdown",
+     "args": {"series": [["2026-01-02", 1], ["2026-01-05", 2], ["2026-01-06", 3]]},
+     "expect": {"drawdown": 0.0, "peak": "2026-01-02", "trough": "2026-01-02"}, "tol": 1e-12},
+
+    {"id": "normalised_comparison_starts_at_exactly_100", "fn": "normalise",
+     "report_row": "Normalised comparison at start: all series exactly 100",
+     "args": {"base_date": "2026-01-05",
+              "series": {"A": [["2026-01-05", 50], ["2026-01-06", 55]], "B": [["2026-01-05", 2000], ["2026-01-06", 1900]]}},
+     "expect": {"A": [["2026-01-05", 100.0], ["2026-01-06", 110.0]], "B": [["2026-01-05", 100.0], ["2026-01-06", 95.0]]}, "tol": 1e-12},
+
+    {"id": "common_start_is_first_date_all_series_have", "fn": "common_start",
+     "args": {"series": {"A": [["2026-01-02", 1], ["2026-01-05", 1], ["2026-01-06", 1]], "B": [["2026-01-05", 1], ["2026-01-06", 1]]}},
+     "expect": "2026-01-05"},
+
+    {"id": "volatility_known_value", "fn": "volatility",
+     "note": "returns +1%,-1%,+1%,-1%: sample sd = sqrt(4e-4/3); x sqrt(252) = 0.183303028",
+     "args": {"returns": [0.01, -0.01, 0.01, -0.01], "periods_per_year": 252}, "expect": 0.183303028, "tol": 1e-8},
+
+    {"id": "annualise_21pct_over_2_years_is_10pct", "fn": "annualise",
+     "args": {"cumulative": 0.21, "years": 2.0}, "expect": 0.10, "tol": 1e-12},
+
+    {"id": "missing_fund_nav_is_not_fabricated", "fn": "weekend_gap",
+     "report_row": "Missing fund NAV on weekend = no fabricated investment return",
+     "note": "A trades every day; fund B has NAVs only on Fri and Mon. B must be None on Sat/Sun and have exactly ONE return (+1%), not three",
+     "args": {"base_date": "2026-11-27",
+              "A": [["2026-11-27", 10], ["2026-11-28", 10], ["2026-11-29", 10], ["2026-11-30", 10]],
+              "B": [["2026-11-27", 1.00], ["2026-11-30", 1.01]]},
+     "expect": {"B_aligned": [100.0, null, null, 101.0], "B_return_count": 1, "B_return": 0.01}, "tol": 1e-12},
+
+    {"id": "missing_session_return_is_excluded_not_stretched", "fn": "daily_returns",
+     "note": "sessions d1..d5, observed d1,d2,d4,d5: the d2->d4 pair spans a missing session and is skipped",
+     "args": {"sessions": ["2026-01-05", "2026-01-06", "2026-01-07", "2026-01-08", "2026-01-09"],
+              "series": [["2026-01-05", 100], ["2026-01-06", 101], ["2026-01-08", 103], ["2026-01-09", 103]]},
+     "expect": {"count": 2, "returns": [["2026-01-06", 0.01], ["2026-01-09", 0.0]]}, "tol": 1e-12}
+  ],
+  "deferred": [
+    {"report_row": "Cash deposit into portfolio must not be treated as investment gain in TWR",
+     "why": "Portfolio/TWR is Phase 3-4 and out of MVP scope; add the vector when portfolios exist."}
+  ]
+}

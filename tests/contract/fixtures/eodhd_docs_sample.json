@@ -1,0 +1,17 @@
+{
+  "_provenance": "Rebuilt by hand from the shapes shown in the EODHD documentation on 2026-12-02. NOT a live API recording. Replace with a recorded response once a licensed key is available.",
+  "eod": [
+    {"date": "2024-01-02", "open": 295.05, "high": 297.28, "low": 295.05, "close": 297.04, "adjusted_close": 277.9465, "volume": 4458400},
+    {"date": "2024-01-03", "open": 296.0, "high": 296.9, "low": 293.1, "close": 294.2, "adjusted_close": 275.2877, "volume": 3900100}
+  ],
+  "div": [
+    {"date": "2024-02-29", "declarationDate": "2024-02-08", "recordDate": "2024-03-01", "paymentDate": "2024-03-15", "period": "Quarterly", "value": 1.67, "unadjustedValue": 1.67, "currency": "USD"}
+  ],
+  "splits": [
+    {"date": "2020-08-31", "split": "4.000000/1.000000"}
+  ],
+  "search": [
+    {"Code": "AAPL", "Exchange": "US", "Name": "Apple Inc", "Type": "Common Stock", "Country": "USA", "Currency": "USD", "ISIN": "US0378331005", "isPrimary": true, "previousClose": 230.1, "previousCloseDate": "2026-09-10"}
+  ],
+  "real_time": {"code": "AAPL.US", "timestamp": 1783974420, "gmtoffset": 0, "open": 229.0, "high": 231.0, "low": 228.5, "close": 230.5, "volume": 1000000, "previousClose": 230.1, "change": 0.4, "change_p": 0.17}
+}
