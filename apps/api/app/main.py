@@ -31,6 +31,7 @@ from app.services.alerts import AlertService
 from app.services.ingestion import IngestionService
 from app.services.issues import open_issues
 from app.services.links import tradingview_url
+from app.services.notify import EmailNotifier
 
 
 class CompareRequest(BaseModel):
@@ -53,10 +54,14 @@ def create_app(settings: Settings | None = None, provider: MarketDataProvider | 
         ing = IngestionService(c, prov, buffer_minutes=settings.post_close_buffer_minutes)
         indicators = ind_svc.IndicatorService(c, clock=ing.clock, buffer_minutes=settings.post_close_buffer_minutes)
         alerts = AlertService(c, prov.name, clock=ing.clock, buffer_minutes=settings.post_close_buffer_minutes, ingestion=ing)
-        app.state.ctx = Context(settings, c, prov, ing, indicators, alerts)
+        caps = prov.capabilities()
+        note = ("generated sample data, not market data" if prov.name == "fixture"
+                else f"{prov.name}, licence class: {caps.licence_class.value}")
+        notifier = EmailNotifier(c, settings, source_note=note, clock=ing.clock)
+        app.state.ctx = Context(settings, c, prov, ing, indicators, alerts, notifier)
         sched = None
         if settings.scheduler_enabled:
-            sched = build_scheduler(ing, settings.refresh_interval_minutes, alerts)
+            sched = build_scheduler(ing, settings.refresh_interval_minutes, alerts, notifier)
             sched.start()
         yield
         if sched:

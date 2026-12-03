@@ -1,4 +1,5 @@
 import type {
+  NotificationPrefs,
   ApprovalChangeResult,
   ApprovalList,
   ApprovalStatus,
@@ -106,6 +107,10 @@ export const api = {
   updateAlert: (id: number, patch: { enabled?: boolean; allow_stale?: boolean; name?: string; condition?: AlertCondition }) =>
     request<{ id: number }>("PUT", `/alerts/${id}`, undefined, patch),
   deleteAlert: (id: number) => request<void>("DELETE", `/alerts/${id}`),
+  alertNotifications: () => request<NotificationPrefs>("GET", "/alerts/notifications"),
+  setAlertNotifications: (email: string, emailEnabled: boolean) =>
+    request<NotificationPrefs>("PUT", "/alerts/notifications", undefined, { email: email.trim() || null, email_enabled: emailEnabled }),
+  testAlertEmail: () => request<{ sent: boolean }>("POST", "/alerts/notifications/test"),
   alertEvents: (unacknowledged: boolean, signal?: AbortSignal) =>
     request<AlertEventsResponse>("GET", "/alerts/events", { unacknowledged, limit: 100 }, undefined, signal),
   ackAlertEvent: (id: number) => request<{ id: number }>("POST", `/alerts/events/${id}/ack`),

@@ -11,6 +11,7 @@ from app.services import indicators as ind_svc
 from app.services.alerts import AlertService
 from app.services.audit import get_or_create_user
 from app.services.ingestion import IngestionService
+from app.services.notify import EmailNotifier
 
 
 @dataclass
@@ -21,6 +22,7 @@ class Context:
     ingestion: IngestionService
     indicators: ind_svc.IndicatorService
     alerts: AlertService
+    notifier: EmailNotifier
 
 
 @dataclass(frozen=True)

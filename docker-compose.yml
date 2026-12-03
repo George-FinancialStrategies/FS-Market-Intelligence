@@ -31,6 +31,13 @@ services:
       FS_SCHEDULER: ${FS_SCHEDULER:-true}
       FS_REFRESH_INTERVAL_MIN: ${FS_REFRESH_INTERVAL_MIN:-15}
       FS_POST_CLOSE_BUFFER_MIN: ${FS_POST_CLOSE_BUFFER_MIN:-45}
+      FS_SMTP_HOST: ${FS_SMTP_HOST:-}
+      FS_SMTP_PORT: ${FS_SMTP_PORT:-587}
+      FS_SMTP_USER: ${FS_SMTP_USER:-}
+      FS_SMTP_FROM: ${FS_SMTP_FROM:-}
+      FS_SMTP_SECURITY: ${FS_SMTP_SECURITY:-starttls}
+      FS_EMAIL_ALLOWED_DOMAINS: ${FS_EMAIL_ALLOWED_DOMAINS:-}
+      # FS_SMTP_PASSWORD_FILE: /run/secrets/smtp_password     # a Docker secret, like the API key
       TZ: ${TZ:-Pacific/Auckland}
     volumes:
       - fsmi-data:/data

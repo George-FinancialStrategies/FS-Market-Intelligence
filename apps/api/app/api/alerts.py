@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 
 from app.api.deps import Context, User, ctx, current_user_info
 from app.services.alerts import AlertError, AlertNotFound
+from app.services.notify import NotifyError
 
 router = APIRouter(prefix="/api/alerts")
 
@@ -38,6 +39,35 @@ def _guard(fn):
         raise HTTPException(404, str(exc)) from None
     except AlertError as exc:
         raise HTTPException(422, str(exc)) from None
+
+
+# NOTE: fixed paths such as /notifications must be declared before the /{rule_id} routes.
+class NotificationPrefs(BaseModel):
+    email: str | None = Field(default=None, max_length=254)
+    email_enabled: bool = False
+
+
+@router.get("/notifications")
+async def get_notifications(u: User = Depends(current_user_info), c: Context = Depends(ctx)):
+    """Delivery settings for this user. The SMTP host, user and password are never returned."""
+    return c.notifier.get_prefs(u.id)
+
+
+@router.put("/notifications")
+async def set_notifications(body: NotificationPrefs, u: User = Depends(current_user_info), c: Context = Depends(ctx)):
+    try:
+        return c.notifier.set_prefs(u.id, email=body.email, enabled=body.email_enabled)
+    except NotifyError as exc:
+        raise HTTPException(422, str(exc)) from None
+
+
+@router.post("/notifications/test")
+async def test_notification(u: User = Depends(current_user_info), c: Context = Depends(ctx)):
+    try:
+        await c.notifier.send_test(u.id)
+    except NotifyError as exc:
+        raise HTTPException(422, str(exc)) from None
+    return {"sent": True}
 
 
 @router.get("")

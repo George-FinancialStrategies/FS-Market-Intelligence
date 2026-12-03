@@ -60,9 +60,19 @@ class Settings:
     scheduler_enabled: bool = field(default_factory=lambda: _flag("FS_SCHEDULER", True))
     refresh_interval_minutes: int = field(default_factory=lambda: int(os.environ.get("FS_REFRESH_INTERVAL_MIN", "15")))
     post_close_buffer_minutes: int = field(default_factory=lambda: int(os.environ.get("FS_POST_CLOSE_BUFFER_MIN", "45")))
+    # Email alerts (optional). The password is a secret: FS_SMTP_PASSWORD / FS_SMTP_PASSWORD_FILE / Credential Manager.
+    smtp_host: str = field(default_factory=lambda: os.environ.get("FS_SMTP_HOST", "").strip())
+    smtp_port: int = field(default_factory=lambda: int(os.environ.get("FS_SMTP_PORT", "587")))
+    smtp_user: str = field(default_factory=lambda: os.environ.get("FS_SMTP_USER", "").strip())
+    smtp_from: str = field(default_factory=lambda: os.environ.get("FS_SMTP_FROM", "").strip())
+    smtp_security: str = field(default_factory=lambda: os.environ.get("FS_SMTP_SECURITY", "starttls").strip().lower())   # starttls | ssl | none
+    email_allowed_domains: frozenset = field(default_factory=lambda: frozenset(
+        x.strip().lower().lstrip("@") for x in os.environ.get("FS_EMAIL_ALLOWED_DOMAINS", "").split(",") if x.strip()))
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "db_path", Path(self.db_path))
+        if self.smtp_security not in ("starttls", "ssl", "none"):
+            raise ValueError("FS_SMTP_SECURITY must be starttls, ssl or none")
 
 
 def get_settings() -> Settings:

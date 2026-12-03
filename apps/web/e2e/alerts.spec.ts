@@ -171,3 +171,15 @@ test("A does nothing in the compare view or while typing", async ({ page }) => {
   await page.getByPlaceholder("Ticker, name or ISIN").fill("a");
   await expect(page.getByRole("dialog", { name: "New alert" })).toHaveCount(0);
 });
+
+test("Notifications tab: desktop switch is available, email says it is not set up on this server", async ({ page }) => {
+  await page.goto("/");
+  await bell(page).click();
+  await panel(page).getByRole("tab", { name: "Notifications" }).click();
+  const tab = panel(page).getByTestId("notification-settings");
+  await expect(tab.getByText(/Email is not set up on this server/)).toBeVisible();      // the e2e server has no mail settings
+  await expect(tab.getByLabel("Email address")).toBeDisabled();
+  await expect(tab.getByRole("button", { name: "Switch email on" })).toBeDisabled();
+  await expect(tab.getByLabel(/Show desktop notifications/)).toBeVisible();
+  await expect(tab.getByLabel(/Show desktop notifications/)).not.toBeChecked();
+});

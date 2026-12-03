@@ -117,7 +117,15 @@ Safety rules, each covered by tests:
   up exactly, capped at the last 10 bars.
 - Each event stores the **bar date** and the source's own "as of" timestamp.
 
-Windows toast and email channels are not built yet (events are in-app).
+**Notifications** (🔔 → *Notifications* tab), all opt-in per person:
+- **Desktop notifications**: a pop-up (a Windows toast in Chrome/Edge) when an alert fires while the app is open in a tab. The browser asks
+  permission itself. Nothing leaves your computer. (A toast cannot come from the server itself, because nobody sits at the server.)
+- **Email**: works when the app is closed. An administrator sets `FS_SMTP_HOST` and `FS_SMTP_FROM` (see Configuration), then each person
+  saves an address and uses *Send a test message*. Each alert is emailed **once**, only if it is unread and under 24 hours old, and never
+  as a backlog when email is switched on. A failed send is retried up to three times and the reason is kept. Mail problems never stop
+  alert checking. Set `FS_EMAIL_ALLOWED_DOMAINS` to keep alerts inside the firm.
+- Email carries the alert text, the bar date and the data source. **Check the data licence before enabling it**: a personal-use data plan may not
+  allow price levels to be redistributed, even internally.
 
 ### Managed funds
 New Zealand managed funds are a separate data class: unit prices (NAVs) come from a file supplied by the fund manager (CSV/XLSX),
@@ -145,6 +153,10 @@ All settings are environment variables. The server and the scripts also read an 
 | `FS_REFRESH_INTERVAL_MIN` | `15` | How often the scheduler checks whether anything is due. |
 | `FS_POST_CLOSE_BUFFER_MIN` | `45` | Minutes after a close before that day's bar is requested. |
 | `FS_INDICATOR_ENGINE` | `auto` | `auto`, `talib` or `pure`. |
+| `FS_SMTP_HOST`, `FS_SMTP_PORT`, `FS_SMTP_USER`, `FS_SMTP_FROM` | empty / `587` | Outgoing mail server for alert emails. Empty host = email off. |
+| `FS_SMTP_SECURITY` | `starttls` | `starttls`, `ssl` or `none` (a trusted internal relay only). |
+| `FS_EMAIL_ALLOWED_DOMAINS` | empty | Comma-separated domains alerts may be mailed to. Empty = any address. |
+| `FS_SMTP_PASSWORD` | | A secret: store with `python -m app.secrets set SMTP_PASSWORD`, or use `FS_SMTP_PASSWORD_FILE`. |
 
 ### Secrets (API keys)
 Keys are read **server-side only** and are never sent to the browser or logged. Lookup order:

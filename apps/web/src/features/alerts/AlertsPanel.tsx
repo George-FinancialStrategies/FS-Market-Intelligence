@@ -5,9 +5,10 @@ import { BadgeChip } from "../../components/QualityBadges";
 import { statusTone } from "../../lib/alertTemplates";
 import { fmtDate, fmtInstant } from "../../lib/format";
 import { useAsync } from "../../lib/useAsync";
+import { NotificationSettings } from "./NotificationSettings";
 import { useUi, useWorkspace } from "../../state/workspace";
 
-type Tab = "events" | "rules";
+type Tab = "events" | "rules" | "notify";
 
 /** Right-hand drawer: what fired (events) and what is being watched (rules), with the reason for any silence. */
 export function AlertsPanel() {
@@ -63,6 +64,9 @@ export function AlertsPanel() {
           <button role="tab" aria-selected={tab === "rules"} className={tab === "rules" ? "on" : ""} onClick={() => setTab("rules")}>
             Rules{rules.data ? ` (${rs.length})` : ""}
           </button>
+          <button role="tab" aria-selected={tab === "notify"} className={tab === "notify" ? "on" : ""} onClick={() => setTab("notify")}>
+            Notifications
+          </button>
         </div>
 
         {tab === "events" && (
@@ -93,6 +97,8 @@ export function AlertsPanel() {
             </ul>
           </div>
         )}
+
+        {tab === "notify" && <NotificationSettings />}
 
         {tab === "rules" && (
           <div className="drawer-body">

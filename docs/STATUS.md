@@ -22,7 +22,8 @@ All seven numbered items of the MVP brief are built and tested, plus the README,
 | `feat/alerts` | alert rules, evaluation engine, bell/drawer/dialog UI |
 | `feat/csv-import-export` | master and watchlist import/export, TradingView TXT import, review queue, Data tab |
 | `docs/readme-and-setup` | README, Dockerfile, docker-compose, `start.ps1`, `.env` loader, `_FILE` secrets, fund NAV API and UI, `backup_db.py` |
-| `feat/investment-approval` | approve / reject / deactivate screen (Data tab) with audit log, approval editors only (tip) |
+| `feat/investment-approval` | approve / reject / deactivate screen (Data tab) with audit log, approval editors only |
+| `feat/alert-notifications` | desktop (browser) notifications and email delivery for alerts (tip) |
 
 Tests: see the final run reported with the last commit (previously 409 pytest, 169 Vitest, 39 Playwright, before the fund/backup/config work). `main` is untouched: merge branches only after review.
 
@@ -30,7 +31,7 @@ Tests: see the final run reported with the last commit (previously 409 pytest, 1
 
 1. **Build and run the Docker image once** and tick the checklist in the README. Docker is not installed on the dev machine, so the Dockerfile and compose file are untested.
 
-Later and optional: TradingView TXT *export* (import only today); Windows toast and email alert channels (events are in-app only today); alerts on weekly bars;
+Later and optional: TradingView TXT *export* (import only today); alerts on weekly bars;
 alerts on managed funds and FX pairs (rejected with a clear message for now).
 
 ## Out of scope (per the brief)

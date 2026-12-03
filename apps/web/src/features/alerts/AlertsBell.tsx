@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../api/client";
 import { newEventIds } from "../../lib/alertTemplates";
+import { desktopEnabled, showDesktop } from "../../lib/desktopNotify";
 import { useUi } from "../../state/workspace";
 
 const POLL_MS = 60_000;
@@ -19,7 +20,10 @@ export function AlertsBell() {
         if (!live) return;
         for (const id of newEventIds(seen.current, r.events)) {
           const e = r.events.find((x) => x.id === id);
-          if (e) toast(`Alert: ${e.message}`, "info");
+          if (e) {
+            toast(`Alert: ${e.message}`, "info");
+            if (desktopEnabled()) showDesktop(`Alert: ${e.ticker}`, e.message);
+          }
         }
         seen.current = new Set(r.events.map((e) => e.id));
         setCount(r.unacknowledged);

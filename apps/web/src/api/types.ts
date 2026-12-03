@@ -415,3 +415,7 @@ export interface ApprovalList {
   can_edit: boolean; items: ApprovalItem[]; truncated: boolean; counts: Record<ApprovalStatus, number>;
 }
 export interface ApprovalChangeResult { id: string; approved_status: ApprovalStatus; active: boolean; changed: boolean }
+
+export interface NotificationPrefs {
+  email_available: boolean; email: string | null; email_enabled: boolean; allowed_domains: string[];
+}
