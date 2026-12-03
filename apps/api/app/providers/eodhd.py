@@ -50,6 +50,9 @@ NAME = "eodhd"
 BASE_URL = "https://eodhd.com/api"
 
 # MIC -> EODHD exchange code. "US" is confirmed in the docs; the rest are UNVERIFIED defaults.
+# LIVE CHECK, 3 Dec 2026: ASX (AU), US and Amsterdam (AS) and FOREX symbols were confirmed against the real API.
+# NZX is NOT confirmed: "NZ" returned "no data" for FPH.NZ, and EODHD's own exchange list (70 exchanges) has no New Zealand
+# entry at all. Do not rely on EODHD for NZX until the vendor confirms coverage in writing (VENDOR_QUESTIONS.md, Q13).
 EXCHANGE_CODES: dict[str, str] = {
     "XNZE": "NZ", "XASX": "AU", "XNAS": "US", "XNYS": "US", "ARCX": "US", "XAMS": "AS",
 }

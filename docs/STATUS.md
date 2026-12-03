@@ -95,7 +95,13 @@ Open http://127.0.0.1:8000. Tests: `.\.venv\Scripts\python -m pytest -q`, then i
 
 - **Docker is untested.** `Dockerfile` and `docker-compose.yml` were written but never built (no Docker on the dev machine). `start.ps1 -Demo` is tested.
 - Fund NAV import was previously only a Python service; it now has an API (`/api/funds`), a card in the Data tab and a script-free upload path. `config/defaults.example.toml` was removed because nothing read it; settings are environment variables and `.env`.
-- **EODHD is unverified live.** No API key was available. The adapter follows the official docs and is tested against a hand-built, labelled docs-derived fixture. The exchange codes for NZX (`NZ`), ASX (`AU`) and Amsterdam (`AS`) and the `NZDUSD.FOREX` form were not confirmed in the docs. Run `check_coverage.py` with a key to confirm. The commercial licence page was not read.
+- **EODHD live check (3 Dec 2026, free key: 20 calls/day, 1 year of history).** Real responses for CBA (AU), MSFT and AAPL (US), ASML
+  (AS) and NZDUSD (FOREX) all PASSED check_coverage (1 year of daily bars, dividends and splits present; the FX row warns
+  `non_exchange_price`, which is expected). **NZX FAILED:** `FPH.NZ` returns "no data" and EODHD's exchange list has no New Zealand
+  exchange. So EODHD cannot supply our core NZ shares; a different vendor (or an NZX-capable add-on) is needed for them. Not yet run:
+  `reconcile.py` (needs a reference CSV and more calls than the free plan allows in a day). The free plan only returns the last year,
+  so long-history checks (5-year returns) are untested.
+- **EODHD (earlier note, superseded for the exchanges above).** No API key was available. The adapter follows the official docs and is tested against a hand-built, labelled docs-derived fixture. The exchange codes for NZX (`NZ`), ASX (`AU`) and Amsterdam (`AS`) and the `NZDUSD.FOREX` form were not confirmed in the docs. Run `check_coverage.py` with a key to confirm. The commercial licence page was not read.
 - **FinancialData.Net** (found 3 Dec 2026 via its MIT-licensed SDK) is on the vendor shortlist. Its SDK lists
   no NZX/ASX coverage, so no adapter is planned until the vendor confirms coverage and business-use rights. Do
   not add the SDK as a dependency: it retries without limit on 429/5xx and sends the key in the URL.

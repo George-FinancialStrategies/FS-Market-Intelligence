@@ -81,3 +81,9 @@ Ask, in writing:
 6. What authentication model and scopes apply?
 7. What integration fees apply?
 8. Can a read-only service integration be established without storing adviser portal credentials?
+
+## Findings from live testing (3 Dec 2026)
+
+- EODHD's published exchange list (70 exchanges) has **no New Zealand exchange**, and `FPH.NZ` returned no data. Ask EODHD in writing
+  whether NZX is covered on any plan (Q13). If not, EODHD can only cover our ASX, US and European instruments.
+- Their free key is limited to 20 API calls a day and 1 year of history: not enough to test the full 19-instrument universe in one day.
